@@ -1,0 +1,45 @@
+{
+  "name": "smart-report",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "nuxt build",
+    "dev": "nuxt dev --host 0.0.0.0",
+    "dev:clean": "npx nuxi clean && nuxt dev",
+    "start": "node scripts/start-server.mjs",
+    "start:direct": "node .output/server/index.mjs",
+    "preview": "nuxt preview",
+    "generate": "nuxt generate",
+    "clean": "npx nuxi clean",
+    "fresh": "npx nuxi clean && nuxt prepare && nuxt dev",
+    "electron:start": "electron electron/main.cjs",
+    "share": "npx -y localtunnel --port 3000",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "@nuxtjs/tailwindcss": "^6.13.1",
+    "@pinia/nuxt": "^0.9.0",
+    "@types/better-sqlite3": "^9.6.0",
+    "@vueuse/core": "^12.5.0",
+    "@vueuse/nuxt": "^12.5.0",
+    "better-sqlite3": "^13.0.3",
+    "clsx": "^2.1.1",
+    "echarts": "^5.6.0",
+    "exceljs": "^4.4.0",
+    "file-saver": "^2.0.5",
+    "lucide-vue-next": "^0.475.0",
+    "nuxt": "^4.5.2",
+    "pinia": "^2.3.1",
+    "tailwind-merge": "^3.0.1",
+    "vue": "^3.5.42",
+    "vue-echarts": "^7.0.3",
+    "vue-router": "^5.3.1"
+  },
+  "devDependencies": {
+    "@types/file-saver": "^2.0.7",
+    "@types/node": "^22.13.1",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.5.1",
+    "tailwindcss": "^3.4.17"
+  }
+}
