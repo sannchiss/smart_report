@@ -53,6 +53,7 @@ export default defineNuxtConfig({
       }
     },
     server: {
+      allowedHosts: true,
       hmr: {
         overlay: false
       }
