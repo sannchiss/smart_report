@@ -1,0 +1,13 @@
+[build]
+  command = "npm run generate"
+  publish = ".output/public"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NITRO_PRESET = "static"
+
+# SPA (ssr: false): todas las rutas devuelven la app y Vue Router resuelve la página
+[[redirects]]
+  from = "/*"
+  to = "/200.html"
+  status = 200
