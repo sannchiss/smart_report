@@ -8,8 +8,14 @@ export interface GestorMasterItem {
   rut: string
   usuario2?: string
   coberturaSemanal: number
+  coberturaSem5?: number
   val31Aug: number
+  active?: boolean
 }
+
+export type AttendanceStatus = 'P' | 'I' | 'L' | 'V' | ''
+
+export type GestorAttendanceMap = Record<string, Record<string, AttendanceStatus>>
 
 export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
   {
@@ -22,7 +28,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "18891510-8",
     "usuario2": "mletelier@ccu_cl",
     "coberturaSemanal": 19,
-    "val31Aug": 4
+    "coberturaSem5": 19,
+    "val31Aug": 0
   },
   {
     "usuario": "mgguzman",
@@ -34,7 +41,21 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "12297789-7",
     "usuario2": "mgguzman@ccu_cl",
     "coberturaSemanal": 20,
-    "val31Aug": 3
+    "coberturaSem5": 20,
+    "val31Aug": 0
+  },
+  {
+    "usuario": "Francisco  Javier Gutierrez Valdes",
+    "zona": "Centro Sur",
+    "subgerente": "CRISTIAN CAMPOS",
+    "cargo": "GESTOR VENTAS",
+    "nombreTcore": "Francisco  Javier Gutierrez Valdes",
+    "nombreCompleto": "FRANCISCO GUTIERREZ VALDES",
+    "rut": "",
+    "usuario2": "franciscogutierrezvaldez@ccu_cl",
+    "coberturaSemanal": 21,
+    "coberturaSem5": 21,
+    "val31Aug": 0
   },
   {
     "usuario": "mmolina",
@@ -46,7 +67,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "12552963-1",
     "usuario2": "mmolina@ccu_cl",
     "coberturaSemanal": 20,
-    "val31Aug": 3
+    "coberturaSem5": 20,
+    "val31Aug": 0
   },
   {
     "usuario": "mvera",
@@ -58,19 +80,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "18154340-K",
     "usuario2": "mvera@ccu_cl",
     "coberturaSemanal": 15,
-    "val31Aug": 9
-  },
-  {
-    "usuario": "clrojas",
-    "zona": "Centro Sur",
-    "subgerente": "CRISTIAN CAMPOS",
-    "cargo": "GESTOR VENTAS",
-    "nombreTcore": "CLAUDIA JACQUELINE ROJAS ARCE",
-    "nombreCompleto": "CLAUDIA JACQUELINE ROJAS ARCE",
-    "rut": "",
-    "usuario2": "clrojas@ccu_cl",
-    "coberturaSemanal": 19,
-    "val31Aug": 2
+    "coberturaSem5": 15,
+    "val31Aug": 4
   },
   {
     "usuario": "cnavarro",
@@ -82,18 +93,20 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "19718168-0",
     "usuario2": "cnavarro@ccu_cl",
     "coberturaSemanal": 19,
-    "val31Aug": 7
+    "coberturaSem5": 19,
+    "val31Aug": 0
   },
   {
     "usuario": "franciscohernandez",
     "zona": "Centro Sur",
     "subgerente": "CRISTIAN CAMPOS",
     "cargo": "SUPERVISOR PT",
-    "nombreTcore": "Francisco Javier Hernandez Andrades",
-    "nombreCompleto": "FRANCISCO JAVIER HERNANDEZ ANDRADES",
-    "rut": "15134525-5",
-    "usuario2": "franciscohernandez@ccu_cl",
+    "nombreTcore": "PABLO BRAVO ALBORNOZ",
+    "nombreCompleto": "Pablo Bravo Alvornoz",
+    "rut": "",
+    "usuario2": "PABLO BRAVO ALBORNOZ@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -103,9 +116,10 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "cargo": "SUPERVISOR PT",
     "nombreTcore": "Christopher Elias Cortes Arcos",
     "nombreCompleto": "CRISTOPHER ELIAS CORTES ARCOS",
-    "rut": "",
+    "rut": "21354896-4",
     "usuario2": "christophercortes@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -118,6 +132,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "17255317-6",
     "usuario2": "alejandrocerda@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -130,6 +145,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "13135685-4",
     "usuario2": "mavilugron@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -139,9 +155,10 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "cargo": "SUPERVISOR PT",
     "nombreTcore": "Fabian Franco Artres Cardenas",
     "nombreCompleto": "FABIAN FRANCO ARTRES CARDENAS",
-    "rut": "",
+    "rut": "19096938-K",
     "usuario2": "fabianartrescardenas@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -154,7 +171,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "11615742-K",
     "usuario2": "clsilva@ccu_cl",
     "coberturaSemanal": 10,
-    "val31Aug": 1
+    "coberturaSem5": 10,
+    "val31Aug": 0
   },
   {
     "usuario": "hdiaza",
@@ -166,6 +184,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "16249644-1",
     "usuario2": "hdiaza@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 10,
     "val31Aug": 0
   },
   {
@@ -178,19 +197,21 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "16832804-4",
     "usuario2": "aiturrieta@ccu_cl",
     "coberturaSemanal": 12,
-    "val31Aug": 1
+    "coberturaSem5": 12,
+    "val31Aug": 0
   },
   {
     "usuario": "danunez",
     "zona": "Norte",
     "subgerente": "BORIS ROJAS",
     "cargo": "GESTOR VENTAS",
-    "nombreTcore": "Dayana  NuÃ±ez Rivera",
+    "nombreTcore": "Dayana Nuñez Rivera",
     "nombreCompleto": "DAYANA DE JESUS NUÑEZ QUINTERO",
     "rut": "26687386-7",
     "usuario2": "danunez@ccu_cl",
     "coberturaSemanal": 8,
-    "val31Aug": 1
+    "coberturaSem5": 8,
+    "val31Aug": 0
   },
   {
     "usuario": "yogonzalez",
@@ -202,7 +223,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "26687386-7",
     "usuario2": "yogonzalez@ccu_cl",
     "coberturaSemanal": 12,
-    "val31Aug": 1
+    "coberturaSem5": 12,
+    "val31Aug": 0
   },
   {
     "usuario": "snbarra",
@@ -214,6 +236,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "18414574-K",
     "usuario2": "snbarra@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 10,
     "val31Aug": 0
   },
   {
@@ -221,11 +244,12 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "zona": "Norte",
     "subgerente": "BORIS ROJAS",
     "cargo": "GESTOR VENTAS",
-    "nombreTcore": "ROBERT GABRIEL MUNIZAGA TAPIA",
-    "nombreCompleto": "ROBERT GABRIEL MUNIZAGA TAPIA",
-    "rut": "14706518-3",
-    "usuario2": "melisafernandagonzalez@ccu_cl",
+    "nombreTcore": "Darwin Ayarte Munoz",
+    "nombreCompleto": "AYARTE MUNOZ DARWIN CRISTIAN",
+    "rut": "19710350-7",
+    "usuario2": "darwinayartemunoz @ccu_cl",
     "coberturaSemanal": 11,
+    "coberturaSem5": 11,
     "val31Aug": 0
   },
   {
@@ -235,9 +259,10 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "cargo": "SUPERVISOR PT",
     "nombreTcore": "MARIA TERESA PENA LOPEZ",
     "nombreCompleto": "MARIA TERESA PENA LOPEZ",
-    "rut": "",
+    "rut": "9752510-2",
     "usuario2": "mpena@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -245,11 +270,12 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "zona": "Norte",
     "subgerente": "BORIS ROJAS",
     "cargo": "SUPERVISOR PT",
-    "nombreTcore": "Ivan Cristian Andrade Ocayo",
-    "nombreCompleto": "IVAN CRISTIAN ANDRADE OCAYO",
-    "rut": "18791720-4",
-    "usuario2": "iandrade@ccu_cl",
+    "nombreTcore": "CLAUDIO ANDRES  ARAOS HENRIQUEZ",
+    "nombreCompleto": "CLAUDIO ANDRES ARAOS HENRIQUEZ",
+    "rut": "15.021.660-5",
+    "usuario2": "claudioaraoshenriquez@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -262,6 +288,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "13221576-6",
     "usuario2": "nriveros@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -269,11 +296,12 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "zona": "Norte",
     "subgerente": "BORIS ROJAS",
     "cargo": "SUPERVISOR PT",
-    "nombreTcore": "MARIO ALEJANDRO REVECO RIFFO",
-    "nombreCompleto": "MARIO ALEJANDRO REVECO RIFFO",
-    "rut": "10809165-7",
-    "usuario2": "mareveco@ccu_cl",
+    "nombreTcore": "AMANDA ARIELA  OLEA GALLEGUILLOS",
+    "nombreCompleto": "AMANDA ARIELA OLEA GALLEGUILLOS",
+    "rut": "12.209.767-6",
+    "usuario2": "amandaoleagalleguillos@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -286,7 +314,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "14462652-4",
     "usuario2": "prabanal@ccu_cl",
     "coberturaSemanal": 20,
-    "val31Aug": 6
+    "coberturaSem5": 20,
+    "val31Aug": 3
   },
   {
     "usuario": "jpenag",
@@ -298,7 +327,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "13701181-6",
     "usuario2": "jpenag@ccu_cl",
     "coberturaSemanal": 17,
-    "val31Aug": 1
+    "coberturaSem5": 17,
+    "val31Aug": 2
   },
   {
     "usuario": "fguerra",
@@ -310,7 +340,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "12269831-9",
     "usuario2": "fguerra@ccu_cl",
     "coberturaSemanal": 7,
-    "val31Aug": 2
+    "coberturaSem5": 7,
+    "val31Aug": 0
   },
   {
     "usuario": "riojeda",
@@ -322,7 +353,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "27029345-K",
     "usuario2": "riojeda@ccu_cl",
     "coberturaSemanal": 17,
-    "val31Aug": 2
+    "coberturaSem5": 17,
+    "val31Aug": 0
   },
   {
     "usuario": "rreyes",
@@ -334,6 +366,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "11738153-6",
     "usuario2": "rreyes@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -346,6 +379,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "10678777-8",
     "usuario2": "sguajardo@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -358,7 +392,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "11579590-2",
     "usuario2": "avega@ccu_cl",
     "coberturaSemanal": 18,
-    "val31Aug": 3
+    "coberturaSem5": 18,
+    "val31Aug": 0
   },
   {
     "usuario": "psalazar",
@@ -370,7 +405,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "8796943-6",
     "usuario2": "psalazar@ccu_cl",
     "coberturaSemanal": 13,
-    "val31Aug": 0
+    "coberturaSem5": 13,
+    "val31Aug": 6
   },
   {
     "usuario": "alanfernandez",
@@ -382,6 +418,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "16052508-8",
     "usuario2": "alanfernandez@ccu_cl",
     "coberturaSemanal": 11,
+    "coberturaSem5": 11,
     "val31Aug": 0
   },
   {
@@ -394,7 +431,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "12536187-0",
     "usuario2": "gsalgado@ccu_cl",
     "coberturaSemanal": 10,
-    "val31Aug": 3
+    "coberturaSem5": 10,
+    "val31Aug": 0
   },
   {
     "usuario": "jmaril",
@@ -406,7 +444,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "16966988-0",
     "usuario2": "jmaril@ccu_cl",
     "coberturaSemanal": 12,
-    "val31Aug": 3
+    "coberturaSem5": 12,
+    "val31Aug": 0
   },
   {
     "usuario": "lmaldonado",
@@ -418,7 +457,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "16434485-1",
     "usuario2": "lmaldonado@ccu_cl",
     "coberturaSemanal": 14,
-    "val31Aug": 6
+    "coberturaSem5": 14,
+    "val31Aug": 4
   },
   {
     "usuario": "mgauna",
@@ -430,7 +470,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "15620345-9",
     "usuario2": "mgauna@ccu_cl",
     "coberturaSemanal": 11,
-    "val31Aug": 1
+    "coberturaSem5": 11,
+    "val31Aug": 0
   },
   {
     "usuario": "maespinoza",
@@ -442,6 +483,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "13846847-K",
     "usuario2": "maespinoza@ccu_cl",
     "coberturaSemanal": 6,
+    "coberturaSem5": 6,
     "val31Aug": 0
   },
   {
@@ -449,12 +491,13 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "zona": "Sur",
     "subgerente": "DANIEL GIMENEZ",
     "cargo": "GESTOR VENTAS",
-    "nombreTcore": "Nadia Ester NuÃ±ez Rivera",
+    "nombreTcore": "Nadia Ester Nuñez Rivera",
     "nombreCompleto": "NADIA ESTER NUÑEZ RIVERA",
     "rut": "15847675-4",
     "usuario2": "nnadia@ccu_cl",
     "coberturaSemanal": 20,
-    "val31Aug": 1
+    "coberturaSem5": 20,
+    "val31Aug": 0
   },
   {
     "usuario": "lrivas",
@@ -466,7 +509,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "13106094-7",
     "usuario2": "lrivas@ccu_cl",
     "coberturaSemanal": 18,
-    "val31Aug": 5
+    "coberturaSem5": 18,
+    "val31Aug": 0
   },
   {
     "usuario": "jbarria",
@@ -478,7 +522,8 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "15300865-5",
     "usuario2": "jbarria@ccu_cl",
     "coberturaSemanal": 17,
-    "val31Aug": 1
+    "coberturaSem5": 17,
+    "val31Aug": 0
   },
   {
     "usuario": "laquevedo",
@@ -490,6 +535,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "15326790-1",
     "usuario2": "laquevedo@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -502,6 +548,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "12729709-6",
     "usuario2": "kvergara@ccu_cl",
     "coberturaSemanal": 8,
+    "coberturaSem5": 8,
     "val31Aug": 0
   },
   {
@@ -514,6 +561,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "15828380-8",
     "usuario2": "colivares@ccu_cl",
     "coberturaSemanal": 2,
+    "coberturaSem5": 2,
     "val31Aug": 0
   },
   {
@@ -526,6 +574,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "15177562-4",
     "usuario2": "aleon@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -538,6 +587,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "13076377-4",
     "usuario2": "planderos@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -545,11 +595,12 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "zona": "Sur",
     "subgerente": "DANIEL GIMENEZ",
     "cargo": "SUPERVISOR PT",
-    "nombreTcore": "Diego Javier Gonzalez Arriagada",
-    "nombreCompleto": "DIEGO JAVIER GONZALEZ ARRIAGADA",
-    "rut": "18420136-4",
-    "usuario2": "diegogonzalez@ccu_cl",
+    "nombreTcore": "FRANCISCO  DIAZ GUEICHA",
+    "nombreCompleto": "Francisco Diaz Gueicha",
+    "rut": "178557068",
+    "usuario2": "fdiazg@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -562,6 +613,7 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "9531330-2",
     "usuario2": "jealvarado@ccu_cl",
     "coberturaSemanal": 10,
+    "coberturaSem5": 5,
     "val31Aug": 0
   },
   {
@@ -574,14 +626,22 @@ export const GESTORES_MASTER_CATALOG: GestorMasterItem[] = [
     "rut": "13820046-9",
     "usuario2": "jorgesegovia",
     "coberturaSemanal": 10,
-    "val31Aug": 1
+    "coberturaSem5": 10,
+    "val31Aug": 0
   }
 ]
 
-export function findGestorInMaster(nameOrUser: string): GestorMasterItem | undefined {
+export function getDefaultCobSem5(item: Pick<GestorMasterItem, 'cargo' | 'coberturaSemanal' | 'coberturaSem5'>): number {
+  if (item.coberturaSem5 !== undefined && item.coberturaSem5 !== null && !Number.isNaN(Number(item.coberturaSem5))) {
+    return Number(item.coberturaSem5)
+  }
+  return (item.cargo || '').trim().toUpperCase() === 'SUPERVISOR PT' ? 5 : (Number(item.coberturaSemanal) || 0)
+}
+
+export function findGestorInMaster(nameOrUser: string, catalog: GestorMasterItem[] = GESTORES_MASTER_CATALOG): GestorMasterItem | undefined {
   if (!nameOrUser) return undefined
   const clean = nameOrUser.trim().toLowerCase()
-  return GESTORES_MASTER_CATALOG.find(
+  return catalog.find(
     g => g.nombreTcore.trim().toLowerCase() === clean ||
          g.nombreCompleto.trim().toLowerCase() === clean ||
          g.usuario.trim().toLowerCase() === clean
@@ -589,15 +649,15 @@ export function findGestorInMaster(nameOrUser: string): GestorMasterItem | undef
 }
 
 export const BONO_TIERS = [
-  { minPct: 0.95, amount: 100000, label: 'Oro ($100.000)', color: 'emerald' },
-  { minPct: 0.90, amount: 70000, label: 'Plata ($70.000)', color: 'blue' },
-  { minPct: 0.85, amount: 45000, label: 'Bronce ($45.000)', color: 'amber' },
-  { minPct: 0.00, amount: 0, label: 'Sin Bono ($0)', color: 'zinc' }
+  { minPct: 0.95, amount: 100000, label: 'Oro (.000)', color: 'emerald' },
+  { minPct: 0.90, amount: 70000, label: 'Plata (.000)', color: 'blue' },
+  { minPct: 0.85, amount: 45000, label: 'Bronce (.000)', color: 'amber' },
+  { minPct: 0.00, amount: 0, label: 'Sin Bono ()', color: 'zinc' }
 ] as const
 
 export function calculateBonoTeamCore(cumpMensual: number): { amount: number; label: string; color: string } {
-  if (cumpMensual >= 0.95) return { amount: 100000, label: 'Oro ($100.000)', color: 'emerald' }
-  if (cumpMensual >= 0.90) return { amount: 70000, label: 'Plata ($70.000)', color: 'blue' }
-  if (cumpMensual >= 0.85) return { amount: 45000, label: 'Bronce ($45.000)', color: 'amber' }
-  return { amount: 0, label: 'Sin Bono ($0)', color: 'zinc' }
+  if (cumpMensual >= 0.95) return { amount: 100000, label: 'Oro (.000)', color: 'emerald' }
+  if (cumpMensual >= 0.90) return { amount: 70000, label: 'Plata (.000)', color: 'blue' }
+  if (cumpMensual >= 0.85) return { amount: 45000, label: 'Bronce (.000)', color: 'amber' }
+  return { amount: 0, label: 'Sin Bono ()', color: 'zinc' }
 }

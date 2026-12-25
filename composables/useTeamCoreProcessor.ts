@@ -5,7 +5,10 @@ import {
   GESTORES_MASTER_CATALOG,
   findGestorInMaster,
   calculateBonoTeamCore,
-  type GestorMasterItem
+  getDefaultCobSem5,
+  type GestorMasterItem,
+  type AttendanceStatus,
+  type GestorAttendanceMap
 } from '~/utils/gestoresMaster'
 
 export interface TeamCoreDayMetric {
@@ -89,6 +92,10 @@ export interface GestorAuditRow {
   bonoTeamcore: number
   bonoLabel: string
   bonoColor: string
+  attendanceByDate?: Record<string, AttendanceStatus>
+  inasistenciasCount?: number
+  licenciasCount?: number
+  vacacionesCount?: number
 }
 
 // Estructura completa de la pestaña "Gestores"
@@ -159,16 +166,16 @@ export interface TrafficLightInfo {
 }
 
 /**
- * Retorna el estado del semáforo para porcentajes de cumplimiento según la regla del reporte oficial:
- * - Verde (Óptimo / Check): >= 84.0%
- * - Amarillo (En Alerta / !): 73.0% a 83.9%
- * - Rojo (Crítico / ✕): < 73.0%
+ * Retorna el estado del semáforo para porcentajes de cumplimiento según la regla XML exacta del Excel oficial ('TD Gestor' C5:H56):
+ * - Verde (Óptimo / Check): >= 83.0% (0.83)
+ * - Amarillo (En Alerta / !): 73.0% a 82.9% (0.73 - 0.8299)
+ * - Rojo (Crítico / ✕): < 73.0% (0.73)
  */
 export function getTrafficLightStatus(pct: number): TrafficLightInfo {
-  if (pct >= 0.84) {
+  if (pct >= 0.83) {
     return {
       type: 'green',
-      label: 'Cumplimiento Óptimo (≥ 84%)',
+      label: 'Cumplimiento Óptimo (≥ 83%)',
       icon: '✓',
       bgClass: 'bg-emerald-50 dark:bg-emerald-950/40',
       textClass: 'text-emerald-700 dark:text-emerald-400',
@@ -178,7 +185,7 @@ export function getTrafficLightStatus(pct: number): TrafficLightInfo {
   } else if (pct >= 0.73) {
     return {
       type: 'yellow',
-      label: 'En Alerta / Riesgo (73% - 83.9%)',
+      label: 'En Alerta / Riesgo (73% - 82.9%)',
       icon: '!',
       bgClass: 'bg-amber-50 dark:bg-amber-950/40',
       textClass: 'text-amber-700 dark:text-amber-400',
@@ -314,6 +321,31 @@ const MONTH_SHORT = [
   'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'
 ]
 const DAY_FULL_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+
+export function normalizePersonKey(raw: string): string {
+  if (!raw) return ''
+  let s = String(raw)
+  // Reparar mojibake común UTF-8 leído como Latin-1 (ej. "NuÃ±ez" -> "Nuñez")
+  const mojibake: Record<string, string> = {
+    'Ã±': 'n', 'Ã‘': 'n',
+    'Ã¡': 'a', 'Ã': 'a',
+    'Ã©': 'e', 'Ã‰': 'e',
+    'Ã­': 'i', 'Ã': 'i',
+    'Ã³': 'o', 'Ã“': 'o',
+    'Ãº': 'u', 'Ãš': 'u',
+    'Ã¼': 'u', 'Ãœ': 'u',
+    'Ã‚': ''
+  }
+  for (const [bad, good] of Object.entries(mojibake)) {
+    if (s.includes(bad)) s = s.split(bad).join(good)
+  }
+  return s
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+}
 
 export function useTeamCoreProcessor() {
   const isProcessing = ref(false)
@@ -627,8 +659,10 @@ export function useTeamCoreProcessor() {
   // =========================================================================
   const calculateGestoresAudit = (
     transformedTable: TeamCoreTransformedTable,
-    custom31Values?: Record<string, number>, // Permite editar inline el 31 de Agosto
-    customCobValues?: Record<string, number> // Permite editar inline la cobertura
+    custom31Values?: Record<string, number>, // Permite editar inline el día previo (30 Nov / 31 Ago)
+    customCobValues?: Record<string, number>, // Permite editar inline la cobertura Sem 1-4
+    masterCatalog?: GestorMasterItem[], // Catálogo dinámico editable y persistente
+    attendanceMap?: GestorAttendanceMap // Asistencias e inasistencias por usuario/fecha
   ): GestoresAuditTable => {
     // 1. Analizar rango de fechas y estructurar el calendario
     const datesRaw = transformedTable.datesRaw
@@ -721,37 +755,58 @@ export function useTeamCoreProcessor() {
 
     const allDaysMeta: GestorDayDetail[] = prevMonthDay ? [prevMonthDay, ...monthDays] : [...monthDays]
 
-    // 2. Mapear datos de visitas por nombre de colaborador
+    // 2. Mapear datos de visitas por nombre normalizado (colapsa espacios dobles, quita tildes y repara mojibake)
     const dataMap = new Map<string, number[]>()
     transformedTable.rows.forEach(r => {
-      dataMap.set(r.nombre.trim().toLowerCase(), r.values)
+      const key = normalizePersonKey(r.nombre)
+      if (key) dataMap.set(key, r.values)
     })
 
-    // 3. Procesar catálogo de 47 gestores estándar
+    // 3. Procesar catálogo maestro activo (dinámico si fue editado/persistido, sino el catálogo por defecto)
+    const activeCatalog = ((masterCatalog && masterCatalog.length > 0) ? masterCatalog : GESTORES_MASTER_CATALOG)
+      .filter(m => m.active !== false)
     const processedAuditRows: GestorAuditRow[] = []
     const zonesSet = new Set<string>()
     const cargosSet = new Set<string>()
 
-    for (const master of GESTORES_MASTER_CATALOG) {
+    for (const master of activeCatalog) {
       zonesSet.add(master.zona)
       cargosSet.add(master.cargo.trim())
 
-      const lookupKey = master.nombreTcore.trim().toLowerCase()
-      const altKey = master.nombreCompleto.trim().toLowerCase()
-      const visits = dataMap.get(lookupKey) || dataMap.get(altKey) || new Array(monthDays.length).fill(0)
+      const lookupKey = normalizePersonKey(master.nombreTcore || '')
+      const altKey = normalizePersonKey(master.nombreCompleto || '')
+      const userKey = normalizePersonKey(master.usuario || '')
+      const visits = dataMap.get(lookupKey) || dataMap.get(altKey) || dataMap.get(userKey) || new Array(monthDays.length).fill(0)
 
-      // Obtener valor día 31 anterior (editable o del catálogo)
+      // Obtener valor día previo (editable o del catálogo)
       const val31 = custom31Values && (master.usuario in custom31Values)
         ? custom31Values[master.usuario]
         : (master.val31Aug ?? 0)
 
-      // Obtener cobertura semanal (editable o del catálogo)
+      // Obtener cobertura semanal Sem 1..4 (editable o del catálogo)
       const cobSem = customCobValues && (master.usuario in customCobValues)
         ? customCobValues[master.usuario]
         : (master.coberturaSemanal || 20)
 
+      // Cob Sem 5 según regla exacta del Excel: 5 para SUPERVISOR PT, =AZ para el resto (o valor explícito del maestro)
+      const cobSem5 = (customCobValues && (master.usuario in customCobValues) && (master.cargo || '').trim().toUpperCase() !== 'SUPERVISOR PT')
+        ? customCobValues[master.usuario]
+        : getDefaultCobSem5(master)
+
+      // Asistencias e inasistencias del trabajador en el rango activo
+      const workerAttendance = attendanceMap?.[master.usuario] || {}
+      let inasistenciasCount = 0
+      let licenciasCount = 0
+      let vacacionesCount = 0
+      monthDays.forEach(d => {
+        const st = workerAttendance[d.isoDate]
+        if (st === 'I') inasistenciasCount++
+        else if (st === 'L') licenciasCount++
+        else if (st === 'V') vacacionesCount++
+      })
+
       // Separar visitas por semanas operacionales:
-      // Semana 1: val31 + días con weekNumber === 1
+      // Semana 1: val31 + días con weekNumber === 1 (1..6)
       let realSem1 = val31
       let realSem2 = 0
       let realSem3 = 0
@@ -788,13 +843,14 @@ export function useTeamCoreProcessor() {
         pct: cobSem > 0 ? realSem4 / cobSem : 0
       }
       const sem5 = {
-        cob: cobSem,
+        cob: cobSem5,
         real: realSem5,
-        pct: cobSem > 0 ? realSem5 / cobSem : 0
+        pct: cobSem5 > 0 ? realSem5 / cobSem5 : 0
       }
 
+      // Fórmula exacta Excel BF: =SUM((AR+AU+AX+BA+BD)/(AQ+AT+AW+AZ+BC))
       const totalReal = realSem1 + realSem2 + realSem3 + realSem4 + realSem5
-      const totalCob = cobSem * 5
+      const totalCob = sem1.cob + sem2.cob + sem3.cob + sem4.cob + sem5.cob
       const cumplimientoMensual = totalCob > 0 ? totalReal / totalCob : 0
 
       const bonoInfo = calculateBonoTeamCore(cumplimientoMensual)
@@ -820,7 +876,11 @@ export function useTeamCoreProcessor() {
         cumplimientoMensual,
         bonoTeamcore: bonoInfo.amount,
         bonoLabel: bonoInfo.label,
-        bonoColor: bonoInfo.color
+        bonoColor: bonoInfo.color,
+        attendanceByDate: workerAttendance,
+        inasistenciasCount,
+        licenciasCount,
+        vacacionesCount
       })
     }
 
@@ -898,8 +958,8 @@ export function useTeamCoreProcessor() {
     if (semaforoFilter && semaforoFilter !== 'todos') {
       filtered = filtered.filter(r => {
         const pct = r.cumplimientoMensual
-        if (semaforoFilter === 'optimo') return pct >= 0.84
-        if (semaforoFilter === 'alerta') return pct >= 0.73 && pct < 0.84
+        if (semaforoFilter === 'optimo') return pct >= 0.83
+        if (semaforoFilter === 'alerta') return pct >= 0.73 && pct < 0.83
         if (semaforoFilter === 'critico') return pct < 0.73
         return true
       })
@@ -1163,10 +1223,12 @@ export function useTeamCoreProcessor() {
         exRow.getCell(54).value = { formula: `BA${rIdx}/AZ${rIdx}`, result: row.sem4.pct }
         exRow.getCell(54).numFmt = '0.0%'
 
-        // Semana 5: Cob, Real (AM:AP), %
-        exRow.getCell(55).value = { formula: `AZ${rIdx}`, result: row.sem5.cob }
+        // Semana 5: Cob (fórmula =AZ si es igual a Sem 4, o valor fijo ej. 5 para SUPERVISOR PT), Real (AM:AP), %
+        exRow.getCell(55).value = row.sem5.cob === row.sem4.cob
+          ? { formula: `AZ${rIdx}`, result: row.sem5.cob }
+          : row.sem5.cob
         exRow.getCell(56).value = { formula: `SUM(AM${rIdx}:AP${rIdx})`, result: row.sem5.real }
-        exRow.getCell(57).value = { formula: `BD${rIdx}/BC${rIdx}`, result: row.sem5.pct }
+        exRow.getCell(57).value = { formula: `IFERROR(BD${rIdx}/BC${rIdx},0)`, result: row.sem5.pct }
         exRow.getCell(57).numFmt = '0.0%'
 
         // Cumplimiento Mensual
@@ -1362,6 +1424,57 @@ export function useTeamCoreProcessor() {
       for (let c = 3; c <= 8; c++) wsTD.getColumn(c).width = 15
       wsTD.getColumn(9).width = 16
 
+      // -------------------------------------------------------------
+      // HOJA 4: Criticos y Dotacion (Ranking ejecutivo para correo)
+      // -------------------------------------------------------------
+      const wsCrit = wb.addWorksheet('Criticos y Dotacion', {
+        views: [{ state: 'frozen', ySplit: 2 }]
+      })
+      const cTitle = wsCrit.addRow(['Ranking Top Críticos — Gestores / Supervisores (Menor Cumplimiento Mensual)'])
+      cTitle.font = { name: 'Calibri', bold: true, size: 12, color: { argb: '9F1239' } }
+      wsCrit.mergeCells('A1:J1')
+
+      const cHdr = wsCrit.addRow([
+        'Prioridad', 'Zona', 'Subgerente', 'Cargo', 'Nombre Completo',
+        'Usuario', 'RUT', 'Real / Meta', '% Mensual', 'Bono TeamCore'
+      ])
+      cHdr.height = 24
+      cHdr.eachCell(cell => {
+        cell.font = { name: 'Calibri', bold: true, color: { argb: 'FFFFFF' }, size: 10 }
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '881337' } }
+        cell.alignment = { vertical: 'middle', horizontal: 'center' }
+        cell.border = borderThin
+      })
+
+      const criticos = [...auditTable.rows].sort((a, b) => a.cumplimientoMensual - b.cumplimientoMensual)
+      criticos.forEach((r, idx) => {
+        const row = wsCrit.addRow([
+          idx + 1, r.zona, r.subgerente, r.cargo, r.nombreCompleto,
+          r.usuario, r.rut || '—', `${r.totalReal} / ${r.totalCob}`, r.cumplimientoMensual, r.bonoTeamcore
+        ])
+        row.eachCell({ includeEmpty: true }, (cell, c) => {
+          cell.border = borderThin
+          cell.alignment = { vertical: 'middle', horizontal: c === 1 || c >= 8 ? 'center' : 'left' }
+          if (c === 9) {
+            const v = Number(cell.value || 0)
+            cell.numFmt = v >= 0.83 ? '"✓ "0.0%' : v >= 0.73 ? '"! "0.0%' : '"✕ "0.0%'
+            cell.font = { bold: true, color: { argb: v >= 0.83 ? '047857' : v >= 0.73 ? 'B45309' : 'BE123C' } }
+          } else if (c === 10) {
+            cell.numFmt = '$#,##0'
+          }
+        })
+      })
+      wsCrit.getColumn(1).width = 10
+      wsCrit.getColumn(2).width = 14
+      wsCrit.getColumn(3).width = 20
+      wsCrit.getColumn(4).width = 18
+      wsCrit.getColumn(5).width = 36
+      wsCrit.getColumn(6).width = 18
+      wsCrit.getColumn(7).width = 14
+      wsCrit.getColumn(8).width = 14
+      wsCrit.getColumn(9).width = 14
+      wsCrit.getColumn(10).width = 16
+
       // Guardar archivo
       const startD = transformedTable.datesFormatted[0] || 'inicio'
       const endD = transformedTable.datesFormatted[transformedTable.datesFormatted.length - 1] || 'fin'
@@ -1376,7 +1489,7 @@ export function useTeamCoreProcessor() {
     }
   }
 
-  // Exportar pestaña "Gestores" individualmente
+  // Exportar pestaña "Gestores" individualmente (con formato oficial, subgerente, fórmulas y estilos)
   const exportGestoresAuditToExcel = async (
     auditTable: GestoresAuditTable,
     customFilename?: string
@@ -1385,28 +1498,49 @@ export function useTeamCoreProcessor() {
     try {
       const wb = new ExcelJS.Workbook()
       wb.creator = 'SmartReport AI'
+      wb.created = new Date()
 
       const wsG = wb.addWorksheet('Gestores', {
         views: [{ state: 'frozen', xSplit: 6, ySplit: 1 }]
       })
 
+      const borderThin = {
+        top: { style: 'thin' as const, color: { argb: 'CBD5E1' } },
+        bottom: { style: 'thin' as const, color: { argb: 'CBD5E1' } },
+        left: { style: 'thin' as const, color: { argb: 'CBD5E1' } },
+        right: { style: 'thin' as const, color: { argb: 'CBD5E1' } }
+      }
+
+      const prevLabel = auditTable.prevMonthDay ? String(auditTable.prevMonthDay.dayNumber) : 'Prev'
       const headers = [
         'Usuario', 'Zona', 'Subgerente', 'Cargo', 'NOMBRE TCORE', 'NOMBRE', 'RUT',
-        'Dia 31', ...auditTable.monthDays.map(d => `${d.dayName} ${d.dayNumber}`),
-        'Cob Sem 1', 'Real Sem 1', '% Cump 1',
-        'Cob Sem 2', 'Real Sem 2', '% Cump 2',
-        'Cob Sem 3', 'Real Sem 3', '% Cump 3',
-        'Cob Sem 4', 'Real Sem 4', '% Cump 4',
-        'Cob Sem 5', 'Real Sem 5', '% Cump 5',
-        'CUMPLIMIENTO MENSUAL', 'Bono TeamCore'
+        prevLabel, ...auditTable.monthDays.map(d => `${d.dayNumber}`),
+        'Cob Sem 1', 'Enc Real Sem 1', '% Cump sem 1',
+        'Cob Sem 2', 'Enc Real Sem 2', '% Cump sem 2',
+        'Cob Sem 3', 'Enc Real Sem 3', '% Cump sem 3',
+        'Cob Sem 4', 'Enc Real Sem 4', '% Cump sem 4',
+        'Cob Sem 5', 'Enc Real Sem 5', '% Cump sem 5',
+        'CUMPLIMIENTO MENSUAL', 'bono Teamcore', 'Inasistencias'
       ]
 
       const r1 = wsG.addRow(headers)
-      r1.font = { bold: true, color: { argb: 'FFFFFF' }, size: 10 }
+      r1.font = { name: 'Calibri', bold: true, color: { argb: 'FFFFFF' }, size: 10 }
       r1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '0F172A' } }
-      r1.height = 22
+      r1.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }
+      r1.height = 24
 
-      auditTable.rows.forEach(r => {
+      const numDays = auditTable.monthDays.length
+      const pctCols = [
+        8 + numDays + 3,
+        8 + numDays + 6,
+        8 + numDays + 9,
+        8 + numDays + 12,
+        8 + numDays + 15,
+        8 + numDays + 16
+      ]
+      const bonoCol = 8 + numDays + 17
+
+      auditTable.rows.forEach((r, idx) => {
         const rowVals = [
           r.usuario, r.zona, r.subgerente, r.cargo, r.nombreTcore, r.nombreCompleto, r.rut,
           r.val31PrevMonth, ...r.dailyVisits,
@@ -1415,14 +1549,42 @@ export function useTeamCoreProcessor() {
           r.sem3.cob, r.sem3.real, r.sem3.pct,
           r.sem4.cob, r.sem4.real, r.sem4.pct,
           r.sem5.cob, r.sem5.real, r.sem5.pct,
-          r.cumplimientoMensual, r.bonoTeamcore
+          r.cumplimientoMensual, r.bonoTeamcore, r.inasistenciasCount || 0
         ]
         const exRow = wsG.addRow(rowVals)
-        exRow.font = { size: 10 }
-        // Format percentages
-        const pcts = [r.sem1.pct, r.sem2.pct, r.sem3.pct, r.sem4.pct, r.sem5.pct, r.cumplimientoMensual]
-        // apply numFmt
+        exRow.height = 19
+        exRow.font = { name: 'Calibri', size: 10 }
+        if (idx % 2 === 1) {
+          exRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'F8FAFC' } }
+        }
+        exRow.eachCell({ includeEmpty: true }, (cell, c) => {
+          cell.border = borderThin
+          cell.alignment = { vertical: 'middle', horizontal: c <= 7 ? 'left' : 'center' }
+          if (pctCols.includes(c)) {
+            cell.numFmt = '0.0%'
+            const v = Number(cell.value || 0)
+            if (v >= 0.83) {
+              cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: '047857' } }
+            } else if (v >= 0.73) {
+              cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'B45309' } }
+            } else {
+              cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'BE123C' } }
+            }
+          } else if (c === bonoCol) {
+            cell.numFmt = '$#,##0'
+          }
+        })
       })
+
+      wsG.getColumn(1).width = 16
+      wsG.getColumn(2).width = 13
+      wsG.getColumn(3).width = 18
+      wsG.getColumn(4).width = 16
+      wsG.getColumn(5).width = 28
+      wsG.getColumn(6).width = 34
+      wsG.getColumn(7).width = 14
+      for (let c = 8; c <= 8 + numDays; c++) wsG.getColumn(c).width = 5.5
+      for (let c = 8 + numDays + 1; c <= bonoCol + 1; c++) wsG.getColumn(c).width = 12
 
       const outName = customFilename || 'Reporte_Semanal_Gestores.xlsx'
       const buffer = await wb.xlsx.writeBuffer()
@@ -1433,7 +1595,7 @@ export function useTeamCoreProcessor() {
     }
   }
 
-  // Exportar pestaña "TD Gestor" individualmente
+  // Exportar pestaña "TD Gestor" individualmente (con formato idéntico a la Tabla Dinámica oficial y semáforos)
   const exportTdGestorToExcel = async (
     tdTable: TdGestorTable,
     customFilename?: string
@@ -1442,14 +1604,58 @@ export function useTeamCoreProcessor() {
     try {
       const wb = new ExcelJS.Workbook()
       wb.creator = 'SmartReport AI'
+      wb.created = new Date()
 
-      const ws = wb.addWorksheet('TD Gestor')
-      ws.addRow(['Zona', 'NOMBRE', '% Cump sem 1', '% Cump sem 2', '% Cump sem 3', '% Cump sem 4', '% Cump sem 5', 'CUMPLIMIENTO MENSUAL', 'Bono'])
+      const ws = wb.addWorksheet('TD Gestor', {
+        views: [{ state: 'frozen', xSplit: 2, ySplit: 4 }]
+      })
+
+      const borderThin = {
+        top: { style: 'thin' as const, color: { argb: 'CBD5E1' } },
+        bottom: { style: 'thin' as const, color: { argb: 'CBD5E1' } },
+        left: { style: 'thin' as const, color: { argb: 'CBD5E1' } },
+        right: { style: 'thin' as const, color: { argb: 'CBD5E1' } }
+      }
+
+      const colorForPct = (val: number) => {
+        if (val >= 0.83) return '047857'
+        if (val >= 0.73) return 'B45309'
+        return 'BE123C'
+      }
+
+      const symbolForPct = (val: number) => {
+        if (val >= 0.83) return '✓ '
+        if (val >= 0.73) return '! '
+        return '✕ '
+      }
+
+      ws.getCell('A2').value = 'Cargo'
+      ws.getCell('A2').font = { bold: true, size: 10 }
+      ws.getCell('B2').value = tdTable.cargoFilter === 'Todos' ? '(Todas)' : tdTable.cargoFilter
+      ws.getCell('B2').font = { size: 10, italic: true }
+
+      const headerRow = ws.getRow(4)
+      const headers = [
+        'Zona', 'NOMBRE',
+        'cumpl de % Cump sem 1', 'Cumpl de % Cump sem 2',
+        'Cumpl de % Cump sem 3', 'Cumpl de % Cump sem 4',
+        'Cumplo de % Cump sem 5', 'Cumpl de CUMPLIMIENTO MENSUAL',
+        'Bono TeamCore'
+      ]
+      headers.forEach((h, i) => {
+        const cell = headerRow.getCell(i + 1)
+        cell.value = h
+        cell.font = { name: 'Calibri', bold: true, color: { argb: 'FFFFFF' }, size: 10 }
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '548235' } }
+        cell.alignment = { vertical: 'middle', horizontal: i < 2 ? 'left' : 'center', wrapText: true }
+        cell.border = borderThin
+      })
+      headerRow.height = 30
 
       tdTable.groups.forEach(g => {
-        g.gestores.forEach(colab => {
-          ws.addRow([
-            colab.zona,
+        g.gestores.forEach((colab, gIdx) => {
+          const vals = [
+            gIdx === 0 ? g.zona : '',
             colab.nombreCompleto,
             colab.sem1.pct,
             colab.sem2.pct,
@@ -1458,9 +1664,31 @@ export function useTeamCoreProcessor() {
             colab.sem5.pct,
             colab.cumplimientoMensual,
             colab.bonoTeamcore
-          ])
+          ]
+          const exRow = ws.addRow(vals)
+          exRow.height = 19
+          exRow.eachCell({ includeEmpty: true }, (cell, c) => {
+            cell.border = borderThin
+            if (c === 1) {
+              cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'A9D08E' } }
+              cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFF' } }
+              cell.alignment = { vertical: 'middle', horizontal: 'left' }
+            } else if (c === 2) {
+              cell.font = { name: 'Calibri', size: 10 }
+              cell.alignment = { vertical: 'middle', horizontal: 'left' }
+            } else if (c >= 3 && c <= 8) {
+              const v = Number(cell.value || 0)
+              cell.numFmt = `"${symbolForPct(v)}"0.0%`
+              cell.font = { name: 'Calibri', size: 10, bold: c === 8, color: { argb: colorForPct(v) } }
+              cell.alignment = { vertical: 'middle', horizontal: 'center' }
+            } else if (c === 9) {
+              cell.numFmt = '$#,##0'
+              cell.alignment = { vertical: 'middle', horizontal: 'center' }
+            }
+          })
         })
-        ws.addRow([
+
+        const subRow = ws.addRow([
           `Total ${g.zona}`,
           '',
           g.avgSem1Pct,
@@ -1471,9 +1699,32 @@ export function useTeamCoreProcessor() {
           g.avgCumplimientoMensual,
           g.totalBonos
         ])
+        subRow.height = 21
+        subRow.eachCell({ includeEmpty: true }, (cell, c) => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'A9D08E' } }
+          cell.border = {
+            top: { style: 'thin' as const, color: { argb: '548235' } },
+            bottom: { style: 'medium' as const, color: { argb: '548235' } },
+            left: borderThin.left,
+            right: borderThin.right
+          }
+          if (c <= 2) {
+            cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFF' } }
+            cell.alignment = { vertical: 'middle', horizontal: 'left' }
+          } else if (c >= 3 && c <= 8) {
+            const v = Number(cell.value || 0)
+            cell.numFmt = `"${symbolForPct(v)}"0.0%`
+            cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: colorForPct(v) } }
+            cell.alignment = { vertical: 'middle', horizontal: 'center' }
+          } else if (c === 9) {
+            cell.numFmt = '$#,##0'
+            cell.font = { name: 'Calibri', size: 10, bold: true }
+            cell.alignment = { vertical: 'middle', horizontal: 'center' }
+          }
+        })
       })
 
-      ws.addRow([
+      const grandRow = ws.addRow([
         'Total general',
         '',
         tdTable.grandTotal.avgSem1Pct,
@@ -1484,6 +1735,34 @@ export function useTeamCoreProcessor() {
         tdTable.grandTotal.avgCumplimientoMensual,
         tdTable.grandTotal.totalBonos
       ])
+      grandRow.height = 23
+      grandRow.eachCell({ includeEmpty: true }, (cell, c) => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'E2EFDA' } }
+        cell.border = {
+          top: { style: 'medium' as const, color: { argb: '375623' } },
+          bottom: { style: 'double' as const, color: { argb: '375623' } },
+          left: borderThin.left,
+          right: borderThin.right
+        }
+        if (c <= 2) {
+          cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: '1F2937' } }
+          cell.alignment = { vertical: 'middle', horizontal: 'left' }
+        } else if (c >= 3 && c <= 8) {
+          const v = Number(cell.value || 0)
+          cell.numFmt = `"${symbolForPct(v)}"0.0%`
+          cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: colorForPct(v) } }
+          cell.alignment = { vertical: 'middle', horizontal: 'center' }
+        } else if (c === 9) {
+          cell.numFmt = '$#,##0'
+          cell.font = { name: 'Calibri', size: 11, bold: true }
+          cell.alignment = { vertical: 'middle', horizontal: 'center' }
+        }
+      })
+
+      ws.getColumn(1).width = 18
+      ws.getColumn(2).width = 38
+      for (let c = 3; c <= 8; c++) ws.getColumn(c).width = 16
+      ws.getColumn(9).width = 16
 
       const outName = customFilename || 'Tabla_Dinamica_TD_Gestor.xlsx'
       const buffer = await wb.xlsx.writeBuffer()

@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "build": "nuxt build",
-    "dev": "nuxt dev --host 0.0.0.0",
+    "dev": "nuxt dev",
+    "dev:lan": "nuxt dev --host 0.0.0.0",
     "dev:clean": "npx nuxi clean && nuxt dev",
     "start": "node scripts/start-server.mjs",
     "start:direct": "node .output/server/index.mjs",
@@ -19,6 +20,7 @@
   "dependencies": {
     "@nuxtjs/tailwindcss": "^6.13.1",
     "@pinia/nuxt": "^0.9.0",
+    "@supabase/supabase-js": "^2.121.0",
     "@types/better-sqlite3": "^9.6.0",
     "@vueuse/core": "^12.5.0",
     "@vueuse/nuxt": "^12.5.0",

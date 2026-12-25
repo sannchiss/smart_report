@@ -49,17 +49,28 @@
           <span>{{ copied ? '¡Copiado para Excel!' : 'Copiar Tabla' }}</span>
         </button>
 
-        <!-- Descargar Libro Completo (3 Pestañas Oficiales) -->
+        <!-- Supabase Cloud (Guardar / Histórico / Comparar) -->
+        <button
+          type="button"
+          @click="showCloudModal = true"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 border border-emerald-300 dark:border-emerald-700 rounded-xl transition-all cursor-pointer shadow-sm active:scale-95"
+          title="Guardar reporte actual en Supabase, rescatar históricos o comparar fechas"
+        >
+          <Database class="w-3.5 h-3.5" />
+          <span>Supabase Cloud</span>
+        </button>
+
+        <!-- Descargar Libro Completo (4 Pestañas Oficiales incl. Críticos) -->
         <button
           type="button"
           :disabled="isExporting"
           @click="handleExportWorkbook"
           class="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:from-emerald-700 active:to-teal-700 rounded-xl transition-all shadow-md hover:shadow-glow-sm cursor-pointer disabled:opacity-50"
-          title="Descargar libro Excel completo con las 3 pestañas: Data Gestores, Gestores con fórmulas, y TD Gestor"
+          title="Descargar libro Excel completo con 4 pestañas: Data Gestores, Gestores con fórmulas, TD Gestor y Críticos y Dotación"
         >
           <FileSpreadsheet v-if="!isExporting" class="w-4 h-4 text-emerald-200" />
           <Loader2 v-else class="w-4 h-4 animate-spin" />
-          <span>{{ isExporting ? 'Generando Libro...' : 'Descargar Libro Completo (.xlsx)' }}</span>
+          <span>{{ isExporting ? 'Generando Libro...' : 'Descargar 4 Pestañas (.xlsx)' }}</span>
         </button>
 
         <!-- Cargar nuevo archivo -->
@@ -110,7 +121,7 @@
           <BarChart3 class="w-4 h-4" :class="activeTab === 'gestores' ? 'text-blue-500' : 'text-zinc-400'" />
           <span>2. Pestaña Gestores (Auditoría y Bonos)</span>
           <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold">
-            47 Gestores
+            {{ masterCatalog.length }} Gestores
           </span>
           <span v-if="hasCustomConfig" class="w-2 h-2 rounded-full bg-amber-500" title="Configuración personalizada activa" />
         </button>
@@ -468,7 +479,7 @@
             <h4 class="text-sm font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
               <span>Continuar hacia Reportes Consolidados</span>
               <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
-                47 Gestores Sincronizados
+                {{ masterCatalog.length }} Gestores Sincronizados
               </span>
             </h4>
             <p class="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
@@ -633,15 +644,60 @@
               </select>
             </div>
 
-            <!-- Botón Configuración de Día 31 y Metas -->
+            <!-- Botón Eliminar Seleccionados (Bulk Delete) -->
+            <button
+              v-if="gestoresInlineEdit && selectedGestorUsuarios.size > 0"
+              type="button"
+              @click="deleteSelectedGestores"
+              class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg bg-rose-600 hover:bg-rose-500 text-white transition-all cursor-pointer shadow-sm"
+            >
+              <Trash2 class="w-3.5 h-3.5" />
+              <span>Eliminar seleccionados ({{ selectedGestorUsuarios.size }})</span>
+            </button>
+
+            <!-- Botón Edición en Línea CRUD -->
+            <button
+              type="button"
+              @click="gestoresInlineEdit = !gestoresInlineEdit"
+              class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer shadow-sm"
+              :class="gestoresInlineEdit ? 'bg-amber-500 text-white border-amber-500' : 'bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100'"
+              title="Activar/desactivar edición directa de Zona, Subgerente, Cargo, RUT y celdas diarias en la tabla"
+            >
+              <Edit2 class="w-3.5 h-3.5" />
+              <span>{{ gestoresInlineEdit ? 'Edición en línea: ON' : 'Editar en tabla' }}</span>
+            </button>
+
+            <!-- Botón Agregar Gestor Rápido -->
+            <button
+              type="button"
+              @click="showQuickAddGestor = !showQuickAddGestor"
+              class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition-all cursor-pointer shadow-sm"
+              title="Agregar un nuevo gestor directamente desde la tabla"
+            >
+              <Plus class="w-3.5 h-3.5" />
+              <span>Agregar Gestor</span>
+            </button>
+
+            <!-- Botón Gestor de Datos Maestros y Asistencias -->
+            <button
+              type="button"
+              @click="showMasterModal = true"
+              class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-all cursor-pointer shadow-sm"
+              title="Editar personal, asignar subgerente por grupo, agregar/eliminar trabajadores y registrar asistencias/inasistencias"
+            >
+              <Users class="w-3.5 h-3.5" />
+              <span>Maestros &amp; Asistencia</span>
+            </button>
+
+            <!-- Botón Configuración de Día Previo y Metas -->
             <button
               type="button"
               @click="showConfigModal = true"
               class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 transition-all cursor-pointer"
-              title="Ajustar o inspeccionar el día 31 de Agosto y metas semanales"
+              title="Ajustar o inspeccionar el día previo y metas semanales"
             >
               <Settings class="w-3.5 h-3.5" />
-              <span>Día 31 &amp; Coberturas</span>
+              <span>Día Prev &amp; Coberturas</span>
             </button>
 
             <!-- Selector de Vista: Excel Continuo vs Semanal Agrupado -->
@@ -682,16 +738,49 @@
           </div>
         </div>
 
-        <!-- Banner Explicativo de la Transición de Fechas (Capture 2) -->
-        <div v-if="auditTable.prevMonthDay" class="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs flex items-center justify-between text-blue-800 dark:text-blue-300">
+        <!-- Formulario Rápido para Agregar Nuevo Gestor dentro de la vista Gestores -->
+        <div
+          v-if="showQuickAddGestor"
+          class="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-8 gap-2 text-xs"
+        >
+          <input v-model="quickGestor.nombreCompleto" placeholder="Nombre Completo *" class="px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 uppercase col-span-2 sm:col-span-1" />
+          <input v-model="quickGestor.usuario" placeholder="Usuario *" class="px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono" />
+          <input v-model="quickGestor.rut" placeholder="RUT" class="px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono" />
+          <select v-model="quickGestor.zona" class="px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950">
+            <option value="Centro Sur">Centro Sur</option>
+            <option value="Norte">Norte</option>
+            <option value="Santiago">Santiago</option>
+            <option value="Sur">Sur</option>
+          </select>
+          <input v-model="quickGestor.subgerente" placeholder="Subgerente" class="px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 uppercase" />
+          <select v-model="quickGestor.cargo" class="px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950">
+            <option value="GESTOR VENTAS">GESTOR VENTAS</option>
+            <option value="SUPERVISOR PT">SUPERVISOR PT</option>
+            <option value="SUPERVISOR">SUPERVISOR</option>
+          </select>
+          <input v-model.number="quickGestor.coberturaSemanal" type="number" min="0" placeholder="Cob. Sem" class="px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono" />
+          <div class="flex items-center gap-1.5">
+            <button type="button" @click="confirmQuickAddGestor" class="flex-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">
+              Guardar
+            </button>
+            <button type="button" @click="showQuickAddGestor = false" class="px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 cursor-pointer">
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <!-- Banner Dinámico de Calendario Operacional -->
+        <div v-if="auditTable.prevMonthDay" class="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-blue-800 dark:text-blue-300">
           <div class="flex items-center gap-2">
             <Calendar class="w-4 h-4 text-blue-500 shrink-0" />
             <span>
-              <strong>Lógica de Calendario Operacional:</strong> Septiembre 2026 inició un Martes. La Semana 1 incluye el <strong>Lunes 31 de Agosto</strong> (columna 31) para completar el ciclo de 7 días.
+              <strong>Lógica de Calendario Operacional:</strong>
+              {{ operationalCalendarInfo.monthYear }} inició un {{ operationalCalendarInfo.firstDayName }}.
+              La Semana 1 incluye el <strong>{{ auditTable.prevMonthDay.fullDateLabel.split(' de 20')[0] }}</strong> (columna {{ auditTable.prevMonthDay.dayNumber }}) para completar el ciclo de 7 días.
             </span>
           </div>
-          <span class="text-[11px] font-mono text-blue-600 dark:text-blue-400">
-            Fórmulas idénticas a Excel: SUM(K:Q), SUM(R:X)...
+          <span class="text-[11px] font-mono text-blue-600 dark:text-blue-400 shrink-0">
+            Fórmulas Excel: SUM(K:Q), SUM(R:X)...
           </span>
         </div>
       </div>
@@ -722,9 +811,9 @@
                 <th colspan="4" class="py-2 px-3 text-left sticky left-0 z-30 bg-slate-900 border-r border-slate-700 min-w-[320px]">
                   Datos del Gestor
                 </th>
-                <!-- Días Calendario Continuos (31 + 1..30) -->
+                <!-- Días Calendario Continuos (dinámico según mes cargado) -->
                 <th :colspan="auditTable.monthDays.length + (auditTable.prevMonthDay ? 1 : 0)" class="py-2 px-3 text-center bg-blue-950 border-r border-slate-700 text-blue-200">
-                  Días Calendario Continuos (Col. K a AO en Excel: 31 Ago + 01 al 30 Sep)
+                  {{ operationalCalendarInfo.headerRangeLabel }}
                 </th>
                 <th colspan="3" class="py-2 px-2 text-center bg-blue-900/60 border-r border-slate-700 text-blue-200">
                   Semana 1
@@ -803,14 +892,14 @@
                 <th class="py-2 px-2 text-left border-r border-slate-700 min-w-[110px]">Cargo</th>
                 <th class="py-2 px-2 text-left border-r border-slate-700 min-w-[90px]">RUT</th>
 
-                <!-- Columna 31 de Agosto -->
+                <!-- Columna día mes anterior (dinámico: ej. Lun 30 Nov) -->
                 <th
                   v-if="auditTable.prevMonthDay"
                   class="py-2 px-2 text-center border-r border-slate-700 font-mono bg-blue-950 text-blue-300 min-w-[48px]"
                   :title="auditTable.prevMonthDay.fullDateLabel"
                 >
-                  <div class="text-[9px] text-blue-400">Lun</div>
-                  <div>31</div>
+                  <div class="text-[9px] text-blue-400">{{ auditTable.prevMonthDay.dayName }}</div>
+                  <div>{{ auditTable.prevMonthDay.dayNumber }}</div>
                 </th>
 
                 <!-- Días 1 a 30 continuos -->
@@ -870,14 +959,14 @@
                 <th class="py-2 px-2 text-left border-r border-slate-700 min-w-[110px]">Cargo</th>
                 <th class="py-2 px-2 text-left border-r border-slate-700 min-w-[90px]">RUT</th>
 
-                <!-- Columna 31 de Agosto -->
+                <!-- Columna día mes anterior (dinámico: ej. Lun 30 Nov) -->
                 <th
                   v-if="auditTable.prevMonthDay"
                   class="py-2 px-2 text-center border-r border-slate-700 font-mono bg-blue-950 text-blue-300 min-w-[48px]"
                   :title="auditTable.prevMonthDay.fullDateLabel"
                 >
-                  <div class="text-[9px] text-blue-400">Lun</div>
-                  <div>31</div>
+                  <div class="text-[9px] text-blue-400">{{ auditTable.prevMonthDay.dayName }}</div>
+                  <div>{{ auditTable.prevMonthDay.dayNumber }}</div>
                 </th>
 
                 <!-- Días 1 a 30 con resumen intercalado -->
@@ -939,47 +1028,122 @@
                 class="hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors"
                 :class="rIdx % 2 === 1 ? 'bg-zinc-50/50 dark:bg-zinc-900/30' : 'bg-white dark:bg-zinc-900'"
               >
-                <!-- Nombre Gestor (Sticky) -->
+                <!-- Nombre Gestor (Sticky + Checkbox + Delete en línea) -->
                 <td class="py-2 px-2.5 text-left font-sans font-medium text-zinc-900 dark:text-zinc-100 whitespace-nowrap sticky left-0 z-10 border-r border-zinc-200 dark:border-zinc-800 bg-inherit shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
-                  <div class="font-bold truncate max-w-[180px]" :title="row.nombreCompleto">
-                    {{ row.nombreCompleto }}
+                  <div class="flex items-center justify-between gap-1.5">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <input
+                        v-if="gestoresInlineEdit"
+                        type="checkbox"
+                        :checked="selectedGestorUsuarios.has(row.usuario)"
+                        @change="toggleSelectGestor(row.usuario)"
+                        class="cursor-pointer accent-emerald-500 shrink-0"
+                      />
+                      <div class="min-w-0">
+                        <div class="font-bold truncate max-w-[160px]" :title="row.nombreCompleto">
+                          {{ row.nombreCompleto }}
+                        </div>
+                        <div class="text-[10px] text-zinc-400 font-mono truncate">
+                          {{ row.usuario }}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      v-if="gestoresInlineEdit"
+                      type="button"
+                      @click="deleteInlineGestor(row.usuario)"
+                      class="p-1 text-rose-500 hover:bg-rose-500/15 rounded cursor-pointer shrink-0"
+                      title="Eliminar gestor"
+                    >
+                      <Trash2 class="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <div class="text-[10px] text-zinc-400 font-mono truncate">
-                    {{ row.usuario }}
+                </td>
+                <td class="py-1.5 px-1.5 text-left font-sans text-zinc-700 dark:text-zinc-300 border-r border-zinc-200 dark:border-zinc-800 whitespace-nowrap">
+                  <select
+                    v-if="gestoresInlineEdit"
+                    :value="row.zona"
+                    @change="updateInlineMasterField(row.usuario, 'zona', ($event.target as HTMLSelectElement).value)"
+                    class="px-1 py-0.5 text-[11px] bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded"
+                  >
+                    <option value="Centro Sur">Centro Sur</option>
+                    <option value="Norte">Norte</option>
+                    <option value="Santiago">Santiago</option>
+                    <option value="Sur">Sur</option>
+                  </select>
+                  <span v-else>{{ row.zona }}</span>
+                </td>
+                <td class="py-1.5 px-1.5 text-left font-sans text-[10px] text-zinc-500 border-r border-zinc-200 dark:border-zinc-800 whitespace-nowrap">
+                  <select
+                    v-if="gestoresInlineEdit"
+                    :value="row.cargo"
+                    @change="updateInlineMasterField(row.usuario, 'cargo', ($event.target as HTMLSelectElement).value)"
+                    class="px-1 py-0.5 text-[10px] bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded"
+                  >
+                    <option value="GESTOR VENTAS">GESTOR VENTAS</option>
+                    <option value="SUPERVISOR PT">SUPERVISOR PT</option>
+                    <option value="SUPERVISOR">SUPERVISOR</option>
+                  </select>
+                  <span v-else>{{ row.cargo }}</span>
+                </td>
+                <td class="py-1.5 px-1.5 text-left font-mono text-[10px] text-zinc-400 border-r border-zinc-200 dark:border-zinc-800 whitespace-nowrap">
+                  <div v-if="gestoresInlineEdit" class="flex items-center gap-1">
+                    <input
+                      :value="row.rut"
+                      placeholder="RUT"
+                      @change="updateInlineMasterField(row.usuario, 'rut', ($event.target as HTMLInputElement).value)"
+                      class="w-20 px-1 py-0.5 font-mono text-[10px] bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded text-zinc-800 dark:text-zinc-200"
+                    />
+                    <button
+                      type="button"
+                      @click="deleteInlineGestor(row.usuario)"
+                      class="p-0.5 text-rose-500 hover:text-rose-700 cursor-pointer"
+                      title="Eliminar gestor"
+                    >
+                      <Trash2 class="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                </td>
-                <td class="py-2 px-2 text-left font-sans text-zinc-700 dark:text-zinc-300 border-r border-zinc-200 dark:border-zinc-800 whitespace-nowrap">
-                  {{ row.zona }}
-                </td>
-                <td class="py-2 px-2 text-left font-sans text-[10px] text-zinc-500 border-r border-zinc-200 dark:border-zinc-800 whitespace-nowrap">
-                  {{ row.cargo }}
-                </td>
-                <td class="py-2 px-2 text-left font-mono text-[10px] text-zinc-400 border-r border-zinc-200 dark:border-zinc-800 whitespace-nowrap">
-                  {{ row.rut || '—' }}
+                  <span v-else>{{ row.rut || '—' }}</span>
                 </td>
 
                 <!-- CASO 1: MODO EXCEL CONTINUO (idéntico al Excel original adjunto) -->
                 <template v-if="gestoresViewMode === 'excel'">
-                  <!-- Día 31 de Agosto -->
+                  <!-- Día previo (dinámico) -->
                   <td
                     v-if="auditTable.prevMonthDay"
-                    class="py-2 px-2 text-center border-r border-zinc-200 dark:border-zinc-800 bg-blue-50/50 dark:bg-blue-950/30"
+                    class="py-1.5 px-1 text-center border-r border-zinc-200 dark:border-zinc-800 bg-blue-50/50 dark:bg-blue-950/30"
                     :class="row.val31PrevMonth > 0 ? 'text-blue-700 dark:text-blue-300 font-bold' : 'text-zinc-300 dark:text-zinc-700'"
                   >
-                    {{ row.val31PrevMonth }}
+                    <input
+                      v-if="gestoresInlineEdit"
+                      type="number"
+                      min="0"
+                      :value="row.val31PrevMonth"
+                      @change="updateInlinePrevDay(row.usuario, Number(($event.target as HTMLInputElement).value))"
+                      class="w-11 px-0.5 py-0.5 text-center font-mono text-[11px] bg-white dark:bg-zinc-950 border border-blue-300 dark:border-blue-700 rounded text-blue-700 dark:text-blue-300"
+                    />
+                    <span v-else>{{ row.val31PrevMonth }}</span>
                   </td>
 
-                  <!-- Días 1 a 30 continuos -->
+                  <!-- Días del mes continuos -->
                   <td
                     v-for="(d, dIdx) in auditTable.monthDays"
                     :key="`row-exc-${d.isoDate}`"
-                    class="py-2 px-1.5 text-center border-r border-zinc-200/40 dark:border-zinc-800/40 whitespace-nowrap"
+                    class="py-1.5 px-1 text-center border-r border-zinc-200/40 dark:border-zinc-800/40 whitespace-nowrap"
                     :class="[
                       row.dailyVisits[dIdx] > 0 ? 'text-zinc-900 dark:text-zinc-100 font-semibold' : 'text-zinc-300 dark:text-zinc-700',
                       d.isWeekend ? 'bg-amber-50/20 dark:bg-amber-950/10' : ''
                     ]"
                   >
-                    {{ row.dailyVisits[dIdx] || 0 }}
+                    <input
+                      v-if="gestoresInlineEdit"
+                      type="number"
+                      min="0"
+                      :value="row.dailyVisits[dIdx] || 0"
+                      @change="updateInlineGestorDay(row, dIdx, Number(($event.target as HTMLInputElement).value))"
+                      class="w-10 px-0.5 py-0.5 text-center font-mono text-[11px] bg-white/90 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded text-zinc-900 dark:text-zinc-100"
+                    />
+                    <span v-else>{{ row.dailyVisits[dIdx] || 0 }}</span>
                   </td>
 
                   <!-- Sem 1 Resumen -->
@@ -1332,6 +1496,29 @@
     <!-- CONTENIDO 3: TABLA DINÁMICA POR ZONA (TD Gestor)                          -->
     <!-- ========================================================================= -->
     <div v-else-if="activeTab === 'td'" class="space-y-6">
+      <!-- Top Críticos (Menor Cumplimiento) -->
+      <div v-if="topCriticosGestores.length > 0" class="inspira-card p-4 border-l-4 border-l-rose-500 bg-rose-500/5">
+        <div class="flex items-center justify-between mb-2.5">
+          <h4 class="text-xs font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+            Top Críticos — Menor Cumplimiento Mensual (Gestores)
+          </h4>
+          <span class="text-[10px] font-mono text-zinc-500">Clic en un gestor para ver detalle diario</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          <button
+            v-for="c in topCriticosGestores"
+            :key="c.usuario"
+            type="button"
+            @click="openGestorDrillDown(c)"
+            class="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-rose-200/70 dark:border-rose-900/60 hover:border-rose-400 text-left cursor-pointer transition-all"
+          >
+            <div class="text-[11px] font-bold text-zinc-900 dark:text-zinc-100 truncate" :title="c.nombreCompleto">{{ c.nombreCompleto }}</div>
+            <div class="text-[10px] text-zinc-400">{{ c.zona }} • {{ c.totalReal }} / {{ c.totalCob }}</div>
+            <div class="text-sm font-extrabold font-mono text-rose-600 dark:text-rose-400 mt-1">{{ (c.cumplimientoMensual * 100).toFixed(1) }}%</div>
+          </button>
+        </div>
+      </div>
+
       <!-- KPIs de la Tabla Dinámica -->
       <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <!-- 1. Total Gestores en Pivot -->
@@ -1568,7 +1755,7 @@
                 class="px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1"
                 :class="tdSemaforoFilter === 'optimo' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'"
               >
-                <span>🟢 ≥84%</span>
+                <span>🟢 ≥83%</span>
                 <span class="font-mono text-[9px]">({{ semaforoCounts.optimo }})</span>
               </button>
               <button
@@ -1577,7 +1764,7 @@
                 class="px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1"
                 :class="tdSemaforoFilter === 'alerta' ? 'bg-amber-500 text-white' : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'"
               >
-                <span>🟡 73-83%</span>
+                <span>🟡 73-82.9%</span>
                 <span class="font-mono text-[9px]">({{ semaforoCounts.alerta }})</span>
               </button>
               <button
@@ -1635,7 +1822,7 @@
             <span class="text-sm tracking-wide">Pestaña Oficial: TD Gestor • Porcentajes de Cumplimiento por Zona</span>
           </div>
           <span class="text-[11px] text-emerald-100 font-mono bg-white/10 px-2.5 py-0.5 rounded-full">
-            Regla de Semáforos: 🟢 ≥ 84% | 🟡 73% - 83.9% | 🔴 &lt; 73%
+            Regla de Semáforos: 🟢 ≥ 83% | 🟡 73% - 82.9% | 🔴 &lt; 73%
           </span>
         </div>
 
@@ -2048,6 +2235,36 @@
       @apply-paste="handleApplyPaste"
     />
 
+    <!-- Modal Drill-Down Interactivo -->
+    <TeamCoreDrillDownModal
+      :show="gestorDrill.show"
+      :title="gestorDrill.title"
+      :period-label="operationalCalendarInfo.monthYear"
+      :avg-pct="gestorDrill.avgPct"
+      :columns="gestorDrillColumns"
+      :rows="gestorDrill.rows"
+      @close="gestorDrill.show = false"
+    />
+
+    <!-- Modal Supabase Cloud (Guardar / Histórico / Comparar) -->
+    <TeamCoreCloudModal
+      :show="showCloudModal"
+      report-type="gestores"
+      :save-payload="cloudSavePayload"
+      @close="showCloudModal = false"
+      @load-matrix="onLoadMatrixFromCloud"
+    />
+
+    <!-- Modal Gestor de Datos Maestros & Asistencias (Persistente en SQLite) -->
+    <GestoresMasterModal
+      :show="showMasterModal"
+      :workers="masterCatalog"
+      :attendance="attendanceMap"
+      :active-dates="auditTable.monthDays"
+      @close="showMasterModal = false"
+      @save="handleSaveMasterAndAttendance"
+    />
+
     <!-- Modal Rápido para Renombrar Etiqueta de Columna -->
     <div
       v-if="editingColumnName"
@@ -2109,7 +2326,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, reactive, watch, nextTick } from 'vue'
+import { ref, computed, reactive, watch, nextTick, onMounted } from 'vue'
 import {
   CheckCircle2,
   Calendar,
@@ -2147,13 +2364,16 @@ import {
   ArrowRight,
   XCircle,
   SlidersHorizontal,
-  Filter
+  Filter,
+  Database
 } from 'lucide-vue-next'
 import {
   useTeamCoreProcessor,
   getTrafficLightStatus,
+  normalizePersonKey,
   type TeamCoreTransformedTable,
-  type TrafficLightInfo
+  type TrafficLightInfo,
+  type GestorAuditRow
 } from '~/composables/useTeamCoreProcessor'
 import {
   addColumnToMatrix,
@@ -2167,15 +2387,24 @@ import {
 } from '~/composables/useTeamCoreMatrixEditor'
 import MatrixAddColumnModal from './MatrixAddColumnModal.vue'
 import MatrixPasteModal from './MatrixPasteModal.vue'
-import { GESTORES_MASTER_CATALOG } from '~/utils/gestoresMaster'
+import GestoresMasterModal from './GestoresMasterModal.vue'
+import TeamCoreCloudModal, { type CloudSavePayload } from './TeamCoreCloudModal.vue'
+import TeamCoreDrillDownModal, { type DrillDownColumn } from './TeamCoreDrillDownModal.vue'
+import {
+  GESTORES_MASTER_CATALOG,
+  type GestorMasterItem,
+  type GestorAttendanceMap
+} from '~/utils/gestoresMaster'
 
 const props = defineProps<{
   transformedData: TeamCoreTransformedTable
+  activeTabExternal?: 'data' | 'gestores' | 'td'
 }>()
 
 const emit = defineEmits<{
   (e: 'edit-range'): void
   (e: 'reset'): void
+  (e: 'tab-change', tab: 'data' | 'gestores' | 'td'): void
 }>()
 
 const {
@@ -2230,8 +2459,19 @@ const showToast = (msg: string) => {
   }, 3500)
 }
 
-// Estado de la Pestaña Activa ('data' | 'gestores' | 'td')
-const activeTab = ref<'data' | 'gestores' | 'td'>('data')
+// Estado de la Pestaña Activa ('data' | 'gestores' | 'td') sincronizado con el stepper
+const activeTab = ref<'data' | 'gestores' | 'td'>(props.activeTabExternal || 'data')
+
+watch(
+  () => props.activeTabExternal,
+  (val) => {
+    if (val && val !== activeTab.value) activeTab.value = val
+  }
+)
+
+watch(activeTab, (val) => {
+  emit('tab-change', val)
+})
 
 // Búsqueda y Filtros
 const searchQuery = ref('')
@@ -2251,34 +2491,283 @@ const collapsedZones = ref<Set<string>>(new Set())
 // Modo de visualización de la pestaña Gestores ('excel' para columnas continuas como el archivo Excel original, 'semanal' para agrupado)
 const gestoresViewMode = ref<'excel' | 'semanal'>('excel')
 
-// Configuración personalizada de Día 31 y Coberturas
+// Catálogo Maestro Editable y Persistente + Asistencias/Inasistencias
+const showMasterModal = ref(false)
+const showCloudModal = ref(false)
+const selectedGestorUsuarios = ref<Set<string>>(new Set())
+
+const toggleSelectGestor = (u: string) => {
+  if (selectedGestorUsuarios.value.has(u)) selectedGestorUsuarios.value.delete(u)
+  else selectedGestorUsuarios.value.add(u)
+}
+
+const deleteSelectedGestores = async () => {
+  const count = selectedGestorUsuarios.value.size
+  if (count === 0) return
+  if (!confirm(`¿Eliminar ${count} gestor(es) seleccionados? Se sincronizará con Supabase.`)) return
+  masterCatalog.value = masterCatalog.value.filter(m => !selectedGestorUsuarios.value.has(m.usuario))
+  selectedGestorUsuarios.value.clear()
+  await persistMasterCatalog(masterCatalog.value)
+  showToast(`🗑️ ${count} gestor(es) eliminados`)
+}
+
+const topCriticosGestores = computed(() => {
+  return [...auditTable.value.rows].sort((a, b) => a.cumplimientoMensual - b.cumplimientoMensual).slice(0, 5)
+})
+
+const gestorDrill = reactive({
+  show: false,
+  title: '',
+  avgPct: 0,
+  rows: [] as Array<Record<string, any>>
+})
+
+const gestorDrillColumns: DrillDownColumn[] = [
+  { key: 'semana', label: 'Bloque' },
+  { key: 'meta', label: 'Meta / Cob.', align: 'center' },
+  { key: 'real', label: 'Realizadas', align: 'center' },
+  { key: 'pct', label: '% Cumpl.', align: 'center', isPct: true }
+]
+
+const openGestorDrillDown = (g: GestorAuditRow) => {
+  gestorDrill.title = `${g.nombreCompleto} (${g.zona} — ${g.cargo})`
+  gestorDrill.avgPct = g.cumplimientoMensual
+  gestorDrill.rows = [
+    { semana: 'Semana 1', meta: g.sem1.cob, real: g.sem1.real, pct: g.sem1.pct },
+    { semana: 'Semana 2', meta: g.sem2.cob, real: g.sem2.real, pct: g.sem2.pct },
+    { semana: 'Semana 3', meta: g.sem3.cob, real: g.sem3.real, pct: g.sem3.pct },
+    { semana: 'Semana 4', meta: g.sem4.cob, real: g.sem4.real, pct: g.sem4.pct },
+    { semana: 'Semana 5', meta: g.sem5.cob, real: g.sem5.real, pct: g.sem5.pct },
+    { semana: 'TOTAL MENSUAL', meta: g.totalCob, real: g.totalReal, pct: g.cumplimientoMensual }
+  ]
+  gestorDrill.show = true
+}
+const gestoresInlineEdit = ref(false)
+const showQuickAddGestor = ref(false)
+const quickGestor = reactive({
+  usuario: '',
+  nombreCompleto: '',
+  rut: '',
+  zona: 'Centro Sur',
+  subgerente: '',
+  cargo: 'GESTOR VENTAS',
+  coberturaSemanal: 15
+})
+const masterCatalog = ref<GestorMasterItem[]>(JSON.parse(JSON.stringify(GESTORES_MASTER_CATALOG)))
+const attendanceMap = ref<GestorAttendanceMap>({})
+
+const persistMasterCatalog = async (catalog: GestorMasterItem[]) => {
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem('teamcore_gestores_master_v2', JSON.stringify(catalog))
+  }
+  try {
+    await $fetch('/api/teamcore/master', { method: 'POST', body: { workers: catalog } })
+  } catch {}
+}
+
+const updateInlineMasterField = async (usuario: string, field: 'zona' | 'cargo' | 'rut' | 'subgerente', value: string) => {
+  const target = masterCatalog.value.find(m => m.usuario === usuario)
+  if (!target) return
+  target[field] = value
+  if (field === 'cargo') {
+    target.coberturaSem5 = value.trim().toUpperCase() === 'SUPERVISOR PT' ? 5 : target.coberturaSemanal
+  }
+  masterCatalog.value = [...masterCatalog.value]
+  await persistMasterCatalog(masterCatalog.value)
+  showToast(`✓ Actualizado ${field} de "${target.nombreCompleto}"`)
+}
+
+const updateInlinePrevDay = async (usuario: string, val: number) => {
+  const cleanVal = Math.max(0, Number(val) || 0)
+  custom31Values[usuario] = cleanVal
+  const target = masterCatalog.value.find(m => m.usuario === usuario)
+  if (target) {
+    target.val31Aug = cleanVal
+    await persistMasterCatalog(masterCatalog.value)
+  }
+}
+
+const updateInlineGestorDay = (row: GestorAuditRow, dIdx: number, val: number) => {
+  const cleanVal = Math.max(0, Number(val) || 0)
+  const keys = [
+    normalizePersonKey(row.nombreTcore),
+    normalizePersonKey(row.nombreCompleto),
+    normalizePersonKey(row.usuario)
+  ].filter(Boolean)
+  let targetRow = workingData.value.rows.find(r => keys.includes(normalizePersonKey(r.nombre)))
+  if (!targetRow) {
+    targetRow = {
+      nombre: row.nombreTcore || row.nombreCompleto,
+      values: new Array(workingData.value.datesFormatted.length).fill(0),
+      total: 0
+    }
+    workingData.value.rows.push(targetRow)
+  }
+  targetRow.values[dIdx] = cleanVal
+  recalculateMatrix(workingData.value)
+  workingData.value = { ...workingData.value }
+  isModified.value = true
+}
+
+const deleteInlineGestor = async (usuario: string) => {
+  if (!confirm(`¿Eliminar al gestor "${usuario}"? Se recalcularán Gestores y TD Gestor.`)) return
+  masterCatalog.value = masterCatalog.value.filter(m => m.usuario !== usuario)
+  await persistMasterCatalog(masterCatalog.value)
+  showToast(`🗑️ Gestor "${usuario}" eliminado`)
+}
+
+const confirmQuickAddGestor = async () => {
+  if (!quickGestor.usuario.trim() || !quickGestor.nombreCompleto.trim()) {
+    showToast('⚠️ Ingresa al menos Usuario y Nombre Completo')
+    return
+  }
+  const u = quickGestor.usuario.trim()
+  if (masterCatalog.value.some(m => m.usuario.toLowerCase() === u.toLowerCase())) {
+    showToast(`⚠️ El usuario "${u}" ya existe`)
+    return
+  }
+  const cob = Number(quickGestor.coberturaSemanal) || 10
+  masterCatalog.value = [
+    ...masterCatalog.value,
+    {
+      usuario: u,
+      zona: quickGestor.zona,
+      subgerente: (quickGestor.subgerente || 'SIN ASIGNAR').trim().toUpperCase(),
+      cargo: quickGestor.cargo,
+      nombreTcore: quickGestor.nombreCompleto.trim(),
+      nombreCompleto: quickGestor.nombreCompleto.trim().toUpperCase(),
+      rut: quickGestor.rut.trim(),
+      usuario2: `${u}@ccu_cl`,
+      coberturaSemanal: cob,
+      coberturaSem5: quickGestor.cargo === 'SUPERVISOR PT' ? 5 : cob,
+      val31Aug: 0,
+      active: true
+    }
+  ]
+  custom31Values[u] = 0
+  customCobValues[u] = cob
+  await persistMasterCatalog(masterCatalog.value)
+  quickGestor.usuario = ''
+  quickGestor.nombreCompleto = ''
+  quickGestor.rut = ''
+  quickGestor.subgerente = ''
+  showQuickAddGestor.value = false
+  showToast(`✅ Gestor "${u}" agregado y guardado en SQLite`)
+}
+
+const operationalCalendarInfo = computed(() => {
+  const days = auditTable.value.monthDays
+  const prev = auditTable.value.prevMonthDay
+  if (!days || days.length === 0) {
+    return { monthYear: 'Período activo', firstDayName: 'día', headerRangeLabel: 'Días Calendario Continuos' }
+  }
+  const firstParts = days[0].isoDate.split('-').map(Number)
+  const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+  const dayFull = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+  const firstObj = new Date(firstParts[0], (firstParts[1] || 1) - 1, 1)
+  const monthName = monthNames[(firstParts[1] || 1) - 1] || ''
+  const year = firstParts[0] || ''
+  const firstDayName = dayFull[firstObj.getDay()] || ''
+  const startLabel = prev ? `${prev.dayNumber} ${prev.monthShort} + ` : ''
+  const endDay = days[days.length - 1]
+  return {
+    monthYear: `${monthName} ${year}`,
+    firstDayName,
+    headerRangeLabel: `Días Calendario Continuos (${startLabel}01 al ${String(endDay.dayNumber).padStart(2, '0')} ${endDay.monthShort})`
+  }
+})
+
+// Configuración personalizada de Día Previo y Coberturas
 const showConfigModal = ref(false)
 const custom31Values = reactive<Record<string, number>>({})
 const customCobValues = reactive<Record<string, number>>({})
 
-// Inicializar defaults desde el catálogo maestro
-GESTORES_MASTER_CATALOG.forEach(g => {
-  custom31Values[g.usuario] = g.val31Aug ?? 0
-  customCobValues[g.usuario] = g.coberturaSemanal ?? 20
-})
-
-const hasCustomConfig = computed(() => {
-  return GESTORES_MASTER_CATALOG.some(
-    g => custom31Values[g.usuario] !== (g.val31Aug ?? 0) || customCobValues[g.usuario] !== (g.coberturaSemanal ?? 20)
-  )
-})
-
-const resetConfigToDefaults = () => {
-  GESTORES_MASTER_CATALOG.forEach(g => {
+const syncCustomDefaultsFromCatalog = (catalog: GestorMasterItem[]) => {
+  catalog.forEach(g => {
     custom31Values[g.usuario] = g.val31Aug ?? 0
     customCobValues[g.usuario] = g.coberturaSemanal ?? 20
   })
 }
 
+syncCustomDefaultsFromCatalog(masterCatalog.value)
+
+onMounted(async () => {
+  try {
+    const resMaster: any = await $fetch('/api/teamcore/master')
+    if (resMaster?.workers && Array.isArray(resMaster.workers) && resMaster.workers.length > 0) {
+      masterCatalog.value = resMaster.workers
+      syncCustomDefaultsFromCatalog(masterCatalog.value)
+    }
+  } catch {
+    const cached = typeof window !== 'undefined' ? window.localStorage.getItem('teamcore_gestores_master_v2') : null
+    if (cached) {
+      try {
+        masterCatalog.value = JSON.parse(cached)
+        syncCustomDefaultsFromCatalog(masterCatalog.value)
+      } catch {}
+    }
+  }
+
+  try {
+    const resAtt: any = await $fetch('/api/teamcore/attendance')
+    if (resAtt?.attendance && typeof resAtt.attendance === 'object') {
+      attendanceMap.value = resAtt.attendance
+    }
+  } catch {
+    const cachedAtt = typeof window !== 'undefined' ? window.localStorage.getItem('teamcore_gestores_attendance_v1') : null
+    if (cachedAtt) {
+      try {
+        attendanceMap.value = JSON.parse(cachedAtt)
+      } catch {}
+    }
+  }
+})
+
+const handleSaveMasterAndAttendance = async (payload: {
+  workers: GestorMasterItem[]
+  attendance: GestorAttendanceMap
+}) => {
+  masterCatalog.value = payload.workers
+  attendanceMap.value = payload.attendance
+  syncCustomDefaultsFromCatalog(payload.workers)
+  showMasterModal.value = false
+
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem('teamcore_gestores_master_v2', JSON.stringify(payload.workers))
+    window.localStorage.setItem('teamcore_gestores_attendance_v1', JSON.stringify(payload.attendance))
+  }
+
+  try {
+    await Promise.all([
+      $fetch('/api/teamcore/master', { method: 'POST', body: { workers: payload.workers } }),
+      $fetch('/api/teamcore/attendance', { method: 'POST', body: { attendance: payload.attendance } })
+    ])
+    showToast(`✅ Maestros (${payload.workers.length}) y asistencias guardados en SQLite`)
+  } catch {
+    showToast(`⚠️ Guardado en memoria local (${payload.workers.length} trabajadores)`)
+  }
+}
+
+const hasCustomConfig = computed(() => {
+  return masterCatalog.value.some(
+    g => custom31Values[g.usuario] !== (g.val31Aug ?? 0) || customCobValues[g.usuario] !== (g.coberturaSemanal ?? 20)
+  )
+})
+
+const resetConfigToDefaults = () => {
+  syncCustomDefaultsFromCatalog(masterCatalog.value)
+}
+
 // Cálculo reactivo de la tabla de Auditoría Semanal & Bonos (Gestores)
-// REACCIONA AUTOMÁTICAMENTE a cualquier adición de columnas o cambio en workingData
+// REACCIONA AUTOMÁTICAMENTE a cualquier adición de columnas, cambio en workingData, maestros o asistencia
 const auditTable = computed(() => {
-  return calculateGestoresAudit(workingData.value, custom31Values, customCobValues)
+  return calculateGestoresAudit(
+    workingData.value,
+    custom31Values,
+    customCobValues,
+    masterCatalog.value,
+    attendanceMap.value
+  )
 })
 
 // Cálculo reactivo de la Tabla Dinámica (TD Gestor) con soporte para búsqueda de nombre, semáforo y orden
@@ -2315,7 +2804,7 @@ const semaforoCounts = computed(() => {
   let alerta = 0
   let critico = 0
   auditTable.value.rows.forEach(r => {
-    if (r.cumplimientoMensual >= 0.84) optimo++
+    if (r.cumplimientoMensual >= 0.83) optimo++
     else if (r.cumplimientoMensual >= 0.73) alerta++
     else critico++
   })
@@ -2732,6 +3221,57 @@ const handleExportCurrentTab = async () => {
   } finally {
     isExporting.value = false
   }
+}
+
+const cloudSavePayload = computed<CloudSavePayload>(() => {
+  const dates = workingData.value.datesRaw || []
+  const periodStart = dates[0] || new Date().toISOString().slice(0, 10)
+  const periodEnd = dates[dates.length - 1] || periodStart
+  const label = operationalCalendarInfo.value.monthYear
+  return {
+    titleDefault: `Gestores ${label} (${periodStart.slice(8, 10)}-${periodEnd.slice(8, 10)})`,
+    periodLabelDefault: label,
+    periodStart,
+    periodEnd,
+    summary: {
+      totalWorkers: auditTable.value.totalGestores,
+      totalVisitas: auditTable.value.totalRealizadas,
+      avgSem1: auditTable.value.avgSem1Pct,
+      avgSem2: auditTable.value.avgSem2Pct,
+      avgSem3: auditTable.value.avgSem3Pct,
+      avgSem4: auditTable.value.avgSem4Pct,
+      avgSem5: auditTable.value.avgSem5Pct,
+      avgMensual: auditTable.value.avgCumplimientoMensual,
+      totalBonos: auditTable.value.totalBonos
+    },
+    rawMatrixJson: workingData.value,
+    rows: auditTable.value.rows.map(r => {
+      const daily: Record<string, number> = {}
+      auditTable.value.monthDays.forEach((d, i) => { daily[d.isoDate] = r.dailyVisits[i] || 0 })
+      return {
+        usuario: r.usuario,
+        nombre: r.nombreCompleto,
+        zona: r.zona,
+        subgerente: r.subgerente,
+        gestorACargo: '',
+        cargo: r.cargo,
+        sem1Cob: r.sem1.cob, sem1Real: r.sem1.real, sem1Pct: r.sem1.pct,
+        sem2Cob: r.sem2.cob, sem2Real: r.sem2.real, sem2Pct: r.sem2.pct,
+        sem3Cob: r.sem3.cob, sem3Real: r.sem3.real, sem3Pct: r.sem3.pct,
+        sem4Cob: r.sem4.cob, sem4Real: r.sem4.real, sem4Pct: r.sem4.pct,
+        sem5Cob: r.sem5.cob, sem5Real: r.sem5.real, sem5Pct: r.sem5.pct,
+        totalCob: r.totalCob, totalReal: r.totalReal,
+        cumplimientoMensual: r.cumplimientoMensual,
+        bonoTeamcore: r.bonoTeamcore,
+        dailyVisits: daily
+      }
+    })
+  }
+})
+
+const onLoadMatrixFromCloud = (matrix: TeamCoreTransformedTable, title: string) => {
+  workingData.value = JSON.parse(JSON.stringify(matrix))
+  showToast(`☁️ Reporte "${title}" recargado desde Supabase`)
 }
 </script>
 

@@ -9,9 +9,9 @@
       @refresh="resetFlow"
     />
 
-    <!-- Stepper de Navegación Visual / Barra de Progreso -->
+    <!-- Stepper de Navegación Visual / Barra de Progreso (4 Pasos) -->
     <div class="inspira-card p-3 sm:p-4">
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <!-- Paso 1: Carga de Archivos -->
         <div
           @click="currentStep = 1"
@@ -79,31 +79,67 @@
           </div>
         </div>
 
-        <!-- Paso 3: Tabla Limpia & Resultados -->
+        <!-- Paso 3: Matriz de Visitas Realizadas (Etapa 1) -->
         <div
-          @click="transformedData && (currentStep = 3)"
+          @click="transformedData && (currentStep = 3, resultsActiveTab = 'data')"
           class="flex items-center gap-3 p-3 rounded-xl border transition-all"
           :class="[
             !transformedData ? 'opacity-40 cursor-not-allowed border-transparent text-zinc-400' : 'cursor-pointer',
-            currentStep === 3
+            currentStep === 3 && resultsActiveTab === 'data'
               ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 shadow-sm'
+              : transformedData
+              ? 'bg-zinc-50 dark:bg-zinc-900/40 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300'
               : 'border-zinc-200/50 dark:border-zinc-800/50 text-zinc-400'
           ]"
         >
           <div
             class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0"
             :class="[
-              currentStep === 3
+              currentStep === 3 && resultsActiveTab === 'data'
                 ? 'bg-emerald-600 text-white shadow-glow-sm'
+                : transformedData && resultsActiveTab !== 'data'
+                ? 'bg-emerald-500 text-white'
                 : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500'
             ]"
           >
-            <span>3</span>
+            <Check v-if="transformedData && currentStep === 3 && resultsActiveTab !== 'data'" class="w-4 h-4" />
+            <span v-else>3</span>
           </div>
           <div class="flex flex-col truncate">
-            <span class="text-xs font-bold truncate">Paso 3: Consolidado &amp; Semanas</span>
+            <span class="text-xs font-bold truncate">Paso 3: Visitas Realizadas</span>
             <span class="text-[10px] text-zinc-400 truncate">
-              {{ transformedData ? `${transformedData.grandTotal.toLocaleString('es-CL')} visitas • 3 Pestañas activas` : 'Visualización, KPIs y Excel' }}
+              {{ transformedData ? `${transformedData.grandTotal.toLocaleString('es-CL')} visitas (Etapa 1)` : 'Matriz limpia Data Gestores' }}
+            </span>
+          </div>
+        </div>
+
+        <!-- Paso 4: Tab Gestores (CRUD) & TD Gestor -->
+        <div
+          @click="transformedData && (currentStep = 3, resultsActiveTab = 'gestores')"
+          class="flex items-center gap-3 p-3 rounded-xl border transition-all"
+          :class="[
+            !transformedData ? 'opacity-40 cursor-not-allowed border-transparent text-zinc-400' : 'cursor-pointer',
+            currentStep === 3 && (resultsActiveTab === 'gestores' || resultsActiveTab === 'td')
+              ? 'bg-indigo-500/10 border-indigo-500/40 text-indigo-600 dark:text-indigo-400 shadow-sm'
+              : 'border-zinc-200/50 dark:border-zinc-800/50 text-zinc-400'
+          ]"
+        >
+          <div
+            class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0"
+            :class="[
+              currentStep === 3 && (resultsActiveTab === 'gestores' || resultsActiveTab === 'td')
+                ? 'bg-indigo-600 text-white shadow-glow-sm'
+                : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500'
+            ]"
+          >
+            <span>4</span>
+          </div>
+          <div class="flex flex-col truncate">
+            <span class="text-xs font-bold truncate">
+              {{ selectedType === 'mercaderistas' ? 'Paso 4: Mercaderistas & TD Mer' : 'Paso 4: Gestores & TD Gestor' }}
+            </span>
+            <span class="text-[10px] text-zinc-400 truncate">
+              {{ resultsActiveTab === 'td' ? 'Resumen TD activo' : 'Previsualización, CRUD y Excel' }}
             </span>
           </div>
         </div>
@@ -130,10 +166,21 @@
         />
       </div>
 
-      <!-- PASO 3: RESULTADOS TRANSFORMADOS -->
+      <!-- PASO 3 & 4: RESULTADOS TRANSFORMADOS, TAB GESTORES/MERCADERISTAS Y TD -->
       <div v-else-if="currentStep === 3 && transformedData" key="step-3">
-        <TeamCoreResults
+        <TeamCoreMercaderistasResults
+          v-if="transformedData.reportType === 'mercaderistas'"
           :transformed-data="transformedData"
+          :active-tab-external="resultsActiveTab"
+          @tab-change="resultsActiveTab = $event"
+          @edit-range="currentStep = 2"
+          @reset="resetFlow"
+        />
+        <TeamCoreResults
+          v-else
+          :transformed-data="transformedData"
+          :active-tab-external="resultsActiveTab"
+          @tab-change="resultsActiveTab = $event"
           @edit-range="currentStep = 2"
           @reset="resetFlow"
         />
@@ -207,6 +254,7 @@ import ReportHeader from '~/components/ui/ReportHeader.vue'
 import TeamCoreUploader from '~/components/reports/teamcore/TeamCoreUploader.vue'
 import TeamCoreDateFilter from '~/components/reports/teamcore/TeamCoreDateFilter.vue'
 import TeamCoreResults from '~/components/reports/teamcore/TeamCoreResults.vue'
+import TeamCoreMercaderistasResults from '~/components/reports/teamcore/TeamCoreMercaderistasResults.vue'
 import {
   useTeamCoreProcessor,
   type TeamCoreRawData,
@@ -214,6 +262,7 @@ import {
 } from '~/composables/useTeamCoreProcessor'
 
 const currentStep = ref(1)
+const resultsActiveTab = ref<'data' | 'gestores' | 'td'>('data')
 const selectedType = ref<'gestores' | 'mercaderistas'>('gestores')
 
 const rawData = ref<TeamCoreRawData | null>(null)
@@ -271,6 +320,7 @@ const onDatesConfirmed = (selectedDates: string[]) => {
 const resetFlow = () => {
   rawData.value = null
   transformedData.value = null
+  resultsActiveTab.value = 'data'
   currentStep.value = 1
 }
 </script>
