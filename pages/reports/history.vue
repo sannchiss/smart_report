@@ -10,6 +10,20 @@
     />
 
     <!-- Barra de Métricas y Estadísticas de la Base de Datos -->
+    <div class="inspira-card p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-purple-500/30 bg-purple-500/5">
+      <div class="text-xs text-zinc-700 dark:text-zinc-200">
+        <strong>¿Buscas el historial de TeamCore (Gestor Supervisor y Mercaderistas)?</strong>
+        Se almacena en Supabase con estado de pareo, ranking Top/Bottom y re-descarga de Excel.
+      </div>
+      <NuxtLink
+        to="/reports/teamcore?view=history"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shrink-0"
+      >
+        <span>Ir a Historial TeamCore</span>
+        <ExternalLink class="w-3.5 h-3.5" />
+      </NuxtLink>
+    </div>
+
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
       <div class="inspira-card p-4">
         <div class="flex items-center justify-between">

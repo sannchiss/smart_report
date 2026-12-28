@@ -34,6 +34,7 @@ export interface MercaderistaAuditRow {
   totalCob: number
   totalReal: number
   cumplimientoMensual: number
+  updatedAt?: string
 }
 
 export interface MercaderistasAuditTable {
@@ -186,7 +187,10 @@ export function useTeamCoreMercaderistas() {
     const workingFlags = monthDays.map(d => (d.dayName === 'Dom' ? 0 : 1))
     const allDaysMeta = prevMonthDay ? [prevMonthDay, ...monthDays] : [...monthDays]
 
-    // Coberturas semanales exactas según días hábiles Lun–Sáb presentes en cada semana
+    // Coberturas semanales exactas según Excel hoja "Mercaderistas"
+    // Sem 1 incluye columna P (día previo, si aplica) + días 1..6 (Q..V)
+    // Sem 2..5 incluyen solo días del mes (W..AC, AD..AJ, AK..AQ, AR..AU)
+    // Total Mensual (BL/BM/BN en Excel) EXCLUYE columna P (solo Q..AU)
     const cobForWeek = (wk: number) => {
       let c = wk === 1 ? prevDayFlag : 0
       monthDays.forEach((d, idx) => {
@@ -199,14 +203,36 @@ export function useTeamCoreMercaderistas() {
     const cobSem3 = cobForWeek(3)
     const cobSem4 = cobForWeek(4)
     const cobSem5 = cobForWeek(5)
-    const totalCobMes = workingFlags.reduce((a, b) => a + b, 0) + prevDayFlag
+    const totalCobMes = workingFlags.reduce((a, b) => a + b, 0)
 
-    // Índice normalizado del CSV
+    // Índice normalizado del CSV (O(1)) con variantes robustas (sin dominio @, compacto)
+    const compactKey = (k: string) => k.replace(/[^a-z0-9]/g, '')
     const dataMap = new Map<string, number[]>()
+    const dataCompactMap = new Map<string, number[]>()
     transformedTable.rows.forEach(r => {
       const k = normalizePersonKey(r.nombre)
-      if (k) dataMap.set(k, r.values)
+      if (!k) return
+      dataMap.set(k, r.values)
+      if (k.includes('@')) {
+        const prefix = k.split('@')[0].trim()
+        if (prefix) dataMap.set(prefix, r.values)
+      }
+      const ck = compactKey(k)
+      if (ck) dataCompactMap.set(ck, r.values)
     })
+
+    const lookupVisits = (m: MercaderistaMasterItem): number[] => {
+      const candidates = [m.usuario, m.nombre, m.rut]
+      for (const raw of candidates) {
+        const k = normalizePersonKey(raw || '')
+        if (!k) continue
+        const hit = dataMap.get(k) || (k.includes('@') ? dataMap.get(k.split('@')[0].trim()) : undefined)
+        if (hit) return hit
+        const cHit = dataCompactMap.get(compactKey(k))
+        if (cHit) return cHit
+      }
+      return new Array(monthDays.length).fill(0)
+    }
 
     const activeCatalog = ((masterCatalog && masterCatalog.length > 0)
       ? masterCatalog
@@ -217,19 +243,17 @@ export function useTeamCoreMercaderistas() {
     const gestoresSet = new Set<string>()
 
     const rows: MercaderistaAuditRow[] = activeCatalog.map(m => {
-      const zonaClean = (m.zona || 'SIN ZONA').trim().toUpperCase()
-      const gestorClean = (m.nombreCompletoGestor || 'SIN GESTOR').trim().toUpperCase()
+      const zonaClean = (m.zona || 'SIN ZONA').trim().toUpperCase().replace(/\s+/g, ' ')
+      const gestorRaw = (m.nombreCompletoGestor || m.userJefeGestor || 'SIN GESTOR').trim().toUpperCase().replace(/\s+/g, ' ')
+      const gestorClean = gestorRaw || 'SIN GESTOR'
       zonasSet.add(zonaClean)
       gestoresSet.add(gestorClean)
 
-      const visits =
-        dataMap.get(normalizePersonKey(m.usuario)) ||
-        dataMap.get(normalizePersonKey(m.nombre)) ||
-        dataMap.get(normalizePersonKey(m.rut)) ||
-        new Array(monthDays.length).fill(0)
+      const visits = lookupVisits(m)
 
       const valPrev = Number(m.valPrev) || 0
       let r1 = prevMonthDay ? valPrev : 0
+      let r1MonthOnly = 0
       let r2 = 0
       let r3 = 0
       let r4 = 0
@@ -237,14 +261,17 @@ export function useTeamCoreMercaderistas() {
 
       monthDays.forEach((d, idx) => {
         const v = Number(visits[idx]) || 0
-        if (d.weekNumber === 1) r1 += v
-        else if (d.weekNumber === 2) r2 += v
+        if (d.weekNumber === 1) {
+          r1 += v
+          r1MonthOnly += v
+        } else if (d.weekNumber === 2) r2 += v
         else if (d.weekNumber === 3) r3 += v
         else if (d.weekNumber === 4) r4 += v
         else r5 += v
       })
 
-      const totalReal = r1 + r2 + r3 + r4 + r5
+      // Total Mensual replica BL/BM/BN del Excel: solo días del mes (excluye día previo P)
+      const totalReal = r1MonthOnly + r2 + r3 + r4 + r5
       const pct = (real: number, cob: number) => (cob > 0 ? real / cob : 0)
 
       return {
@@ -269,7 +296,8 @@ export function useTeamCoreMercaderistas() {
         sem5: { cob: cobSem5, real: r5, pct: pct(r5, cobSem5) },
         totalCob: totalCobMes,
         totalReal,
-        cumplimientoMensual: pct(totalReal, totalCobMes)
+        cumplimientoMensual: pct(totalReal, totalCobMes),
+        updatedAt: (m as MercaderistaMasterItem & { updatedAt?: string }).updatedAt
       }
     })
 
@@ -318,13 +346,16 @@ export function useTeamCoreMercaderistas() {
     }
 
     const ZONA_ORDER = ['CENTRO SUR', 'NORTE', 'SANTIAGO', 'SUR']
-    const zoneMap = new Map<string, Map<string, MercaderistaAuditRow[]>>()
+    const zoneMap = new Map<string, Map<string, { display: string; rows: MercaderistaAuditRow[] }>>()
 
     filtered.forEach(r => {
-      if (!zoneMap.has(r.zona)) zoneMap.set(r.zona, new Map())
-      const gMap = zoneMap.get(r.zona)!
-      if (!gMap.has(r.nombreCompletoGestor)) gMap.set(r.nombreCompletoGestor, [])
-      gMap.get(r.nombreCompletoGestor)!.push(r)
+      const zonaKey = (r.zona || 'SIN ZONA').trim().toUpperCase().replace(/\s+/g, ' ')
+      if (!zoneMap.has(zonaKey)) zoneMap.set(zonaKey, new Map())
+      const gMap = zoneMap.get(zonaKey)!
+      const rawGestor = (r.nombreCompletoGestor || r.userJefeGestor || 'SIN GESTOR').trim().toUpperCase().replace(/\s+/g, ' ')
+      const gNorm = normalizePersonKey(rawGestor) || 'sin gestor'
+      if (!gMap.has(gNorm)) gMap.set(gNorm, { display: rawGestor, rows: [] })
+      gMap.get(gNorm)!.rows.push(r)
     })
 
     const sortedZones = Array.from(zoneMap.keys()).sort((a, b) => {
@@ -336,8 +367,19 @@ export function useTeamCoreMercaderistas() {
       return a.localeCompare(b, 'es')
     })
 
-    const avgRows = (list: MercaderistaAuditRow[], fn: (r: MercaderistaAuditRow) => number) =>
-      list.length > 0 ? list.reduce((a, x) => a + fn(x), 0) / list.length : 0
+    // Excluye valores no finitos (#N/A, #REF!, NaN) igual que Excel
+    const avgRows = (list: MercaderistaAuditRow[], fn: (r: MercaderistaAuditRow) => number) => {
+      let sum = 0
+      let count = 0
+      for (let i = 0; i < list.length; i++) {
+        const val = fn(list[i])
+        if (Number.isFinite(val)) {
+          sum += val
+          count++
+        }
+      }
+      return count > 0 ? sum / count : 0
+    }
 
     const groups: TdMerGroup[] = []
     let keptGestores = 0
@@ -345,17 +387,20 @@ export function useTeamCoreMercaderistas() {
 
     sortedZones.forEach(zona => {
       const gMap = zoneMap.get(zona)!
-      let gestores: TdMerGestorRow[] = Array.from(gMap.entries()).map(([gestor, list]) => ({
-        gestor,
-        zona,
-        count: list.length,
-        avgSem1Pct: avgRows(list, r => r.sem1.pct),
-        avgSem2Pct: avgRows(list, r => r.sem2.pct),
-        avgSem3Pct: avgRows(list, r => r.sem3.pct),
-        avgSem4Pct: avgRows(list, r => r.sem4.pct),
-        avgSem5Pct: avgRows(list, r => r.sem5.pct),
-        avgCumplimientoMensual: avgRows(list, r => r.cumplimientoMensual)
-      }))
+      let gestores: TdMerGestorRow[] = Array.from(gMap.entries()).map(([, entry]) => {
+        const list = entry.rows
+        return {
+          gestor: entry.display,
+          zona,
+          count: list.length,
+          avgSem1Pct: avgRows(list, r => r.sem1.pct),
+          avgSem2Pct: avgRows(list, r => r.sem2.pct),
+          avgSem3Pct: avgRows(list, r => r.sem3.pct),
+          avgSem4Pct: avgRows(list, r => r.sem4.pct),
+          avgSem5Pct: avgRows(list, r => r.sem5.pct),
+          avgCumplimientoMensual: avgRows(list, r => r.cumplimientoMensual)
+        }
+      })
 
       if (semaforoFilter === 'optimo') {
         gestores = gestores.filter(g => g.avgCumplimientoMensual >= 0.83)
@@ -368,7 +413,7 @@ export function useTeamCoreMercaderistas() {
       if (gestores.length === 0) return
 
       gestores.sort((a, b) => b.avgCumplimientoMensual - a.avgCumplimientoMensual)
-      const zoneRows = gestores.flatMap(g => gMap.get(g.gestor) || [])
+      const zoneRows = gestores.flatMap(g => gMap.get(normalizePersonKey(g.gestor) || 'sin gestor')?.rows || [])
       allKeptRows.push(...zoneRows)
       keptGestores += gestores.length
 

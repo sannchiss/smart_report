@@ -223,12 +223,12 @@
             </button>
             <button
               type="button"
-              @click="inlineEdit = !inlineEdit"
+              @click="toggleInlineEdit"
               class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg border cursor-pointer"
               :class="inlineEdit ? 'bg-amber-500 text-white border-amber-500' : 'bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700'"
             >
               <Edit2 class="w-3.5 h-3.5" />
-              <span>{{ inlineEdit ? 'Edición en línea: ON' : 'Editar en tabla' }}</span>
+              <span>{{ inlineEdit ? 'Edición por fila: ON' : 'Editar en tabla' }}</span>
             </button>
             <button
               type="button"
@@ -274,12 +274,22 @@
             <strong>Calendario Operacional ({{ periodLabel }}):</strong>
             Cobertura diaria = <code>1</code> (Lun–Sáb), <code>0</code> (Domingo) — igual a Fila 1 de la pestaña <code>Mercaderistas</code>.
           </span>
-          <span class="font-mono">Mostrando {{ filteredAuditRows.length }} / {{ auditTable.rows.length }} mercaderistas</span>
+          <span class="flex items-center gap-2 font-mono">
+            <span v-if="isLoadingMaster" class="inline-flex items-center gap-1 text-amber-600 dark:text-amber-300">
+              <Loader2 class="w-3 h-3 animate-spin" />
+              <span>Sincronizando catálogo...</span>
+            </span>
+            <span>Mostrando {{ pageStartIndex }}–{{ pageEndIndex }} de {{ filteredAuditRows.length }} ({{ auditTable.rows.length }} total)</span>
+          </span>
         </div>
       </div>
 
       <!-- Tabla Consolidada Mercaderistas -->
       <div class="inspira-card overflow-hidden border border-zinc-200 dark:border-zinc-800">
+        <div v-if="isLoadingMaster && auditTable.rows.length === 0" class="p-8 flex items-center justify-center gap-2 text-xs text-zinc-500">
+          <Loader2 class="w-4 h-4 animate-spin text-purple-500" />
+          <span>Cargando catálogo maestro de mercaderistas...</span>
+        </div>
         <div class="overflow-x-auto max-h-[600px]">
           <table class="w-full text-[11px] border-collapse">
             <thead class="sticky top-0 z-20 bg-slate-900 text-white text-[10px]">
@@ -316,11 +326,31 @@
                 <th class="py-2 px-1.5 text-center bg-amber-900">S4%</th>
                 <th class="py-2 px-1.5 text-center bg-purple-900">S5%</th>
                 <th class="py-2 px-2 text-center bg-emerald-900">Mensual</th>
-                <th v-if="inlineEdit" class="py-2 px-2 text-center bg-rose-900">Elim.</th>
+                <th v-if="inlineEdit" class="py-2 px-2 text-center bg-slate-800 min-w-[76px]">Acción</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-zinc-200/60 dark:divide-zinc-800/60 font-mono">
-              <tr v-for="row in filteredAuditRows.slice(0, displayLimit)" :key="row.usuario" class="hover:bg-purple-50/40 dark:hover:bg-purple-950/20" :class="selectedUsuarios.has(row.usuario) ? 'bg-rose-50/50 dark:bg-rose-950/20' : ''">
+              <tr
+                v-for="row in paginatedAuditRows"
+                :key="row.usuario"
+                v-memo="[
+                  row.usuario,
+                  editingUsuario === row.usuario,
+                  editingUsuario === row.usuario ? draftVersion : 0,
+                  selectedUsuarios.has(row.usuario),
+                  inlineEdit,
+                  row.updatedAt || '',
+                  row.totalReal,
+                  auditTable.monthDays.length
+                ]"
+                class="hover:bg-purple-50/40 dark:hover:bg-purple-950/20"
+                :class="[
+                  selectedUsuarios.has(row.usuario) ? 'bg-rose-50/50 dark:bg-rose-950/20' : '',
+                  editingUsuario === row.usuario ? 'bg-amber-50/60 dark:bg-amber-950/25 ring-1 ring-inset ring-amber-400/60' : '',
+                  inlineEdit && editingUsuario !== row.usuario ? 'cursor-pointer' : ''
+                ]"
+                @click="inlineEdit && editingUsuario !== row.usuario ? startEditRow(row) : undefined"
+              >
                 <td class="py-1.5 px-2.5 sticky left-0 z-10 bg-white dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-800 font-sans">
                   <div class="flex items-center justify-between gap-1.5">
                     <div class="flex items-center gap-1.5 min-w-0">
@@ -328,6 +358,7 @@
                         v-if="inlineEdit"
                         type="checkbox"
                         :checked="selectedUsuarios.has(row.usuario)"
+                        @click.stop
                         @change="toggleSelectOne(row.usuario)"
                         class="cursor-pointer accent-purple-500 shrink-0"
                       />
@@ -337,18 +368,26 @@
                       </div>
                     </div>
                     <button
-                      v-if="inlineEdit"
+                      v-if="inlineEdit && editingUsuario !== row.usuario"
                       type="button"
-                      @click="deleteMercaderista(row.usuario)"
-                      class="p-1 text-rose-500 hover:bg-rose-500/15 rounded cursor-pointer shrink-0"
-                      title="Eliminar mercaderista"
+                      @click.stop="startEditRow(row)"
+                      class="p-1 text-amber-500 hover:bg-amber-500/15 rounded cursor-pointer shrink-0"
+                      title="Editar esta fila"
                     >
-                      <Trash2 class="w-3.5 h-3.5" />
+                      <Edit2 class="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </td>
                 <td class="py-1 px-1.5 font-sans">
-                  <select v-if="inlineEdit" :value="row.zona" @change="updateField(row.usuario, 'zona', ($event.target as HTMLSelectElement).value)" class="px-1 py-0.5 text-[10px] rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950">
+                  <select
+                    v-if="editingUsuario === row.usuario && draftRow"
+                    v-model="draftRow.zona"
+                    @click.stop
+                    @change="draftVersion++"
+                    @keyup.enter="saveEditRow"
+                    @keyup.esc="cancelEditRow"
+                    class="px-1 py-0.5 text-[10px] rounded border border-amber-400 bg-white dark:bg-zinc-950"
+                  >
                     <option value="CENTRO SUR">CENTRO SUR</option>
                     <option value="NORTE">NORTE</option>
                     <option value="SANTIAGO">SANTIAGO</option>
@@ -357,31 +396,91 @@
                   <span v-else class="text-[10px]">{{ row.zona }}</span>
                 </td>
                 <td class="py-1 px-1.5 font-sans">
-                  <input v-if="inlineEdit" :value="row.subgerente" @change="updateField(row.usuario, 'subgerente', ($event.target as HTMLInputElement).value)" class="w-28 px-1 py-0.5 text-[10px] uppercase rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950" />
+                  <input
+                    v-if="editingUsuario === row.usuario && draftRow"
+                    v-model="draftRow.subgerente"
+                    @click.stop
+                    @input="draftVersion++"
+                    @keyup.enter="saveEditRow"
+                    @keyup.esc="cancelEditRow"
+                    class="w-28 px-1 py-0.5 text-[10px] uppercase rounded border border-amber-400 bg-white dark:bg-zinc-950"
+                  />
                   <span v-else class="text-[10px] text-zinc-500">{{ row.subgerente }}</span>
                 </td>
                 <td class="py-1 px-1.5 font-sans">
-                  <input v-if="inlineEdit" :value="row.nombreCompletoGestor" @change="updateField(row.usuario, 'nombreCompletoGestor', ($event.target as HTMLInputElement).value)" class="w-36 px-1 py-0.5 text-[10px] uppercase rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950" />
+                  <input
+                    v-if="editingUsuario === row.usuario && draftRow"
+                    v-model="draftRow.nombreCompletoGestor"
+                    @click.stop
+                    @input="draftVersion++"
+                    @keyup.enter="saveEditRow"
+                    @keyup.esc="cancelEditRow"
+                    class="w-36 px-1 py-0.5 text-[10px] uppercase rounded border border-amber-400 bg-white dark:bg-zinc-950"
+                  />
                   <span v-else class="text-[10px] truncate block max-w-[160px]" :title="row.nombreCompletoGestor">{{ row.nombreCompletoGestor }}</span>
                 </td>
                 <td class="py-1 px-1.5 font-sans">
-                  <input v-if="inlineEdit" :value="row.sala" @change="updateField(row.usuario, 'sala', ($event.target as HTMLInputElement).value)" class="w-28 px-1 py-0.5 text-[10px] rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950" />
+                  <input
+                    v-if="editingUsuario === row.usuario && draftRow"
+                    v-model="draftRow.sala"
+                    @click.stop
+                    @input="draftVersion++"
+                    @keyup.enter="saveEditRow"
+                    @keyup.esc="cancelEditRow"
+                    class="w-28 px-1 py-0.5 text-[10px] rounded border border-amber-400 bg-white dark:bg-zinc-950"
+                  />
                   <span v-else class="text-[10px] truncate block max-w-[125px] text-zinc-500" :title="row.sala">{{ row.sala || '—' }}</span>
                 </td>
                 <td class="py-1 px-1.5 font-sans">
-                  <input v-if="inlineEdit" :value="row.cadena" @change="updateField(row.usuario, 'cadena', ($event.target as HTMLInputElement).value)" class="w-24 px-1 py-0.5 text-[10px] rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950" />
+                  <input
+                    v-if="editingUsuario === row.usuario && draftRow"
+                    v-model="draftRow.cadena"
+                    @click.stop
+                    @input="draftVersion++"
+                    @keyup.enter="saveEditRow"
+                    @keyup.esc="cancelEditRow"
+                    class="w-24 px-1 py-0.5 text-[10px] rounded border border-amber-400 bg-white dark:bg-zinc-950"
+                  />
                   <span v-else class="text-[10px] text-zinc-500">{{ row.cadena || '—' }}</span>
                 </td>
                 <td class="py-1 px-1.5 font-sans">
-                  <input v-if="inlineEdit" :value="row.sucursal" @change="updateField(row.usuario, 'sucursal', ($event.target as HTMLInputElement).value)" class="w-24 px-1 py-0.5 text-[10px] rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950" />
+                  <input
+                    v-if="editingUsuario === row.usuario && draftRow"
+                    v-model="draftRow.sucursal"
+                    @click.stop
+                    @input="draftVersion++"
+                    @keyup.enter="saveEditRow"
+                    @keyup.esc="cancelEditRow"
+                    class="w-24 px-1 py-0.5 text-[10px] rounded border border-amber-400 bg-white dark:bg-zinc-950"
+                  />
                   <span v-else class="text-[10px] text-zinc-500">{{ row.sucursal || '—' }}</span>
                 </td>
                 <td v-if="auditTable.prevMonthDay" class="py-1 px-1 text-center bg-purple-50/40 dark:bg-purple-950/20">
-                  <input v-if="inlineEdit" type="number" min="0" :value="row.valPrev" @change="updatePrevDay(row.usuario, Number(($event.target as HTMLInputElement).value))" class="w-9 px-0.5 text-center rounded border border-purple-300 dark:border-purple-700 bg-white dark:bg-zinc-950" />
+                  <input
+                    v-if="editingUsuario === row.usuario && draftRow"
+                    v-model.number="draftRow.valPrev"
+                    type="number"
+                    min="0"
+                    @click.stop
+                    @input="draftVersion++"
+                    @keyup.enter="saveEditRow"
+                    @keyup.esc="cancelEditRow"
+                    class="w-9 px-0.5 text-center rounded border border-purple-400 bg-white dark:bg-zinc-950"
+                  />
                   <span v-else>{{ row.valPrev }}</span>
                 </td>
                 <td v-for="(d, dIdx) in auditTable.monthDays" :key="d.isoDate" class="py-1 px-0.5 text-center" :class="d.dayName === 'Dom' ? 'bg-amber-50/30 dark:bg-amber-950/10' : ''">
-                  <input v-if="inlineEdit" type="number" min="0" :value="row.dailyVisits[dIdx] || 0" @change="updateDaily(row, dIdx, Number(($event.target as HTMLInputElement).value))" class="w-9 px-0.5 text-center rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950" />
+                  <input
+                    v-if="editingUsuario === row.usuario && draftDaily"
+                    v-model.number="draftDaily[dIdx]"
+                    type="number"
+                    min="0"
+                    @click.stop
+                    @input="draftVersion++"
+                    @keyup.enter="saveEditRow"
+                    @keyup.esc="cancelEditRow"
+                    class="w-9 px-0.5 text-center rounded border border-amber-400 bg-white dark:bg-zinc-950"
+                  />
                   <span v-else :class="row.dailyVisits[dIdx] > 0 ? 'font-bold' : 'text-zinc-300 dark:text-zinc-700'">{{ row.dailyVisits[dIdx] || 0 }}</span>
                 </td>
                 <td class="py-1 px-1.5 text-center font-bold" :class="getTrafficLightStatus(row.sem1.pct).textClass">{{ (row.sem1.pct * 100).toFixed(0) }}%</td>
@@ -390,19 +489,60 @@
                 <td class="py-1 px-1.5 text-center font-bold" :class="getTrafficLightStatus(row.sem4.pct).textClass">{{ (row.sem4.pct * 100).toFixed(0) }}%</td>
                 <td class="py-1 px-1.5 text-center font-bold" :class="getTrafficLightStatus(row.sem5.pct).textClass">{{ (row.sem5.pct * 100).toFixed(0) }}%</td>
                 <td class="py-1 px-2 text-center font-extrabold" :class="getTrafficLightStatus(row.cumplimientoMensual).textClass">{{ (row.cumplimientoMensual * 100).toFixed(1) }}%</td>
-                <td v-if="inlineEdit" class="py-1 px-2 text-center">
-                  <button type="button" @click="deleteMercaderista(row.usuario)" class="text-rose-500 hover:text-rose-700 cursor-pointer" title="Eliminar mercaderista">
-                    <Trash2 class="w-3.5 h-3.5 inline" />
-                  </button>
+                <td v-if="inlineEdit" class="py-1 px-2 text-center" @click.stop>
+                  <div v-if="editingUsuario === row.usuario" class="inline-flex items-center gap-1">
+                    <button type="button" @click="saveEditRow" class="p-1 rounded bg-emerald-600 text-white hover:bg-emerald-500 cursor-pointer" title="Guardar fila (Enter)">
+                      <Check class="w-3.5 h-3.5" />
+                    </button>
+                    <button type="button" @click="cancelEditRow" class="p-1 rounded bg-zinc-500 text-white hover:bg-zinc-400 cursor-pointer" title="Cancelar (Esc)">
+                      <X class="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div v-else class="inline-flex items-center gap-1">
+                    <button type="button" @click="startEditRow(row)" class="p-1 text-amber-500 hover:bg-amber-500/15 rounded cursor-pointer" title="Editar fila">
+                      <Edit2 class="w-3.5 h-3.5" />
+                    </button>
+                    <button type="button" @click="deleteMercaderista(row.usuario)" class="p-1 text-rose-500 hover:bg-rose-500/15 rounded cursor-pointer" title="Eliminar mercaderista">
+                      <Trash2 class="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div v-if="filteredAuditRows.length > displayLimit" class="p-2.5 text-center bg-zinc-50 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800">
-          <button type="button" @click="displayLimit += 150" class="px-4 py-1.5 text-xs font-bold rounded-lg bg-purple-600 text-white cursor-pointer">
-            Mostrar más ({{ filteredAuditRows.length - displayLimit }} restantes)
-          </button>
+        <!-- Paginación en cliente -->
+        <div class="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-zinc-50 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 text-xs">
+          <div class="flex items-center gap-2 text-zinc-500">
+            <span>Filas por página:</span>
+            <select v-model.number="pageSize" class="px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono">
+              <option :value="25">25</option>
+              <option :value="50">50</option>
+              <option :value="100">100</option>
+            </select>
+            <span class="font-mono">{{ pageStartIndex }}–{{ pageEndIndex }} de {{ filteredAuditRows.length }}</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              :disabled="currentPage <= 1"
+              @click="goToPage(currentPage - 1)"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+            >
+              <ChevronLeft class="w-3.5 h-3.5" />
+              <span>Anterior</span>
+            </button>
+            <span class="px-2 font-mono font-bold">{{ currentPage }} / {{ totalPages }}</span>
+            <button
+              type="button"
+              :disabled="currentPage >= totalPages"
+              @click="goToPage(currentPage + 1)"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+            >
+              <span>Siguiente</span>
+              <ChevronRight class="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -552,7 +692,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, reactive, watch, onMounted } from 'vue'
+import { ref, shallowRef, computed, reactive, watch, onMounted, onBeforeUnmount } from 'vue'
 import {
   CheckCircle2,
   Calendar,
@@ -567,8 +707,12 @@ import {
   Plus,
   Trash2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
-  Database
+  Database,
+  Check,
+  X,
+  Loader2
 } from 'lucide-vue-next'
 import TeamCoreCloudModal, { type CloudSavePayload } from './TeamCoreCloudModal.vue'
 import TeamCoreDrillDownModal, { type DrillDownColumn } from './TeamCoreDrillDownModal.vue'
@@ -604,10 +748,18 @@ const activeTab = ref<'data' | 'gestores' | 'td'>(props.activeTabExternal || 'da
 watch(() => props.activeTabExternal, v => { if (v && v !== activeTab.value) activeTab.value = v })
 watch(activeTab, v => emit('tab-change', v))
 
-const workingData = ref<TeamCoreTransformedTable>(JSON.parse(JSON.stringify(props.transformedData)))
-watch(() => props.transformedData, v => { workingData.value = JSON.parse(JSON.stringify(v)) }, { deep: true })
+type MasterWithMeta = MercaderistaMasterItem & { updatedAt?: string }
 
-const masterCatalog = ref<MercaderistaMasterItem[]>(JSON.parse(JSON.stringify(MERCADERISTAS_MASTER_CATALOG)))
+const cloneWorkingTable = (src: TeamCoreTransformedTable): TeamCoreTransformedTable => ({
+  ...src,
+  rows: src.rows.map(r => ({ ...r, values: [...r.values] }))
+})
+
+const workingData = shallowRef<TeamCoreTransformedTable>(cloneWorkingTable(props.transformedData))
+watch(() => props.transformedData, v => { workingData.value = cloneWorkingTable(v) })
+
+const masterCatalog = shallowRef<MasterWithMeta[]>(MERCADERISTAS_MASTER_CATALOG.map(item => ({ ...item })))
+const isLoadingMaster = ref(false)
 
 const dataSearch = ref('')
 const search = ref('')
@@ -615,8 +767,26 @@ const zonaFilter = ref('Todas')
 const gestorFilter = ref('Todos')
 const inlineEdit = ref(false)
 const showAddForm = ref(false)
-const displayLimit = ref(100)
+const currentPage = ref(1)
+const pageSize = ref(25)
 const isExporting = ref(false)
+
+// Estado de edición bajo demanda (solo una fila activa a la vez)
+const editingUsuario = ref<string | null>(null)
+const draftRow = shallowRef<{
+  zona: string
+  subgerente: string
+  nombreCompletoGestor: string
+  sala: string
+  cadena: string
+  sucursal: string
+  valPrev: number
+} | null>(null)
+const draftDaily = shallowRef<number[] | null>(null)
+const draftVersion = ref(0)
+
+let persistDebounceTimer: ReturnType<typeof setTimeout> | null = null
+const pendingWorkers = new Map<string, MasterWithMeta>()
 
 const tdZonaFilter = ref('Todas')
 const tdGestorFilter = ref('')
@@ -662,7 +832,44 @@ const newItem = reactive({
   nombreCompletoGestor: ''
 })
 
-const persistMaster = async (workers: MercaderistaMasterItem[]) => {
+const flushPendingUpserts = async () => {
+  if (pendingWorkers.size === 0) return
+  const batch = Array.from(pendingWorkers.values())
+  pendingWorkers.clear()
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem('teamcore_mercaderistas_master_v1', JSON.stringify(masterCatalog.value))
+  }
+  try {
+    if (batch.length === 1) {
+      const res: any = await $fetch('/api/teamcore/mercaderistas-master', { method: 'POST', body: { worker: batch[0] } })
+      cloudSynced.value = !!res?.syncedSupabase
+    } else {
+      const res: any = await $fetch('/api/teamcore/mercaderistas-master', { method: 'POST', body: { workers: masterCatalog.value } })
+      cloudSynced.value = !!res?.syncedSupabase
+    }
+  } catch {
+    cloudSynced.value = false
+  }
+}
+
+const scheduleSingleRowPersist = (worker: MasterWithMeta) => {
+  pendingWorkers.set(worker.usuario, worker)
+  if (persistDebounceTimer) clearTimeout(persistDebounceTimer)
+  persistDebounceTimer = setTimeout(() => {
+    persistDebounceTimer = null
+    flushPendingUpserts()
+  }, 400)
+}
+
+onBeforeUnmount(() => {
+  if (persistDebounceTimer) {
+    clearTimeout(persistDebounceTimer)
+    persistDebounceTimer = null
+    flushPendingUpserts()
+  }
+})
+
+const persistMaster = async (workers: MasterWithMeta[]) => {
   if (typeof window !== 'undefined') {
     window.localStorage.setItem('teamcore_mercaderistas_master_v1', JSON.stringify(workers))
   }
@@ -680,6 +887,7 @@ const syncCatalogToSupabase = async () => {
 }
 
 onMounted(async () => {
+  isLoadingMaster.value = true
   try {
     const res: any = await $fetch('/api/teamcore/mercaderistas-master')
     if (res?.workers && Array.isArray(res.workers) && res.workers.length > 0) {
@@ -691,6 +899,8 @@ onMounted(async () => {
     if (cached) {
       try { masterCatalog.value = JSON.parse(cached) } catch {}
     }
+  } finally {
+    isLoadingMaster.value = false
   }
 })
 
@@ -727,29 +937,183 @@ const filteredAuditRows = computed(() => {
   return list
 })
 
-const updateField = async (usuario: string, field: 'zona' | 'subgerente' | 'nombreCompletoGestor' | 'sala' | 'cadena' | 'sucursal', val: string) => {
-  const target = masterCatalog.value.find(m => m.usuario === usuario)
-  if (!target) return
-  target[field] = ['zona', 'subgerente', 'nombreCompletoGestor'].includes(field) ? val.trim().toUpperCase() : val.trim()
-  masterCatalog.value = [...masterCatalog.value]
-  await persistMaster(masterCatalog.value)
-  showToast(`✓ Actualizado ${field} de "${usuario}"`)
+watch([search, zonaFilter, gestorFilter, pageSize], () => {
+  currentPage.value = 1
+})
+
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredAuditRows.value.length / pageSize.value)))
+
+const paginatedAuditRows = computed(() => {
+  const safePage = Math.min(currentPage.value, totalPages.value)
+  const start = (safePage - 1) * pageSize.value
+  return filteredAuditRows.value.slice(start, start + pageSize.value)
+})
+
+const pageStartIndex = computed(() => {
+  if (filteredAuditRows.value.length === 0) return 0
+  return (Math.min(currentPage.value, totalPages.value) - 1) * pageSize.value + 1
+})
+
+const pageEndIndex = computed(() => {
+  return Math.min(filteredAuditRows.value.length, Math.min(currentPage.value, totalPages.value) * pageSize.value)
+})
+
+const goToPage = (page: number) => {
+  currentPage.value = Math.min(totalPages.value, Math.max(1, page))
+}
+
+// Índices O(1) por usuario normalizado
+const masterIndexMap = computed(() => {
+  const map = new Map<string, number>()
+  const list = masterCatalog.value
+  for (let i = 0; i < list.length; i++) {
+    map.set(list[i].usuario, i)
+  }
+  return map
+})
+
+const workingDataRowMap = computed(() => {
+  const map = new Map<string, number>()
+  const rows = workingData.value.rows
+  for (let i = 0; i < rows.length; i++) {
+    const k = normalizePersonKey(rows[i].nombre)
+    if (k) map.set(k, i)
+  }
+  return map
+})
+
+const toggleInlineEdit = () => {
+  if (inlineEdit.value && editingUsuario.value) {
+    cancelEditRow()
+  }
+  inlineEdit.value = !inlineEdit.value
+}
+
+const startEditRow = (row: MercaderistaAuditRow) => {
+  if (editingUsuario.value && editingUsuario.value !== row.usuario) {
+    saveEditRow()
+  }
+  editingUsuario.value = row.usuario
+  draftRow.value = {
+    zona: row.zona,
+    subgerente: row.subgerente,
+    nombreCompletoGestor: row.nombreCompletoGestor,
+    sala: row.sala,
+    cadena: row.cadena,
+    sucursal: row.sucursal,
+    valPrev: row.valPrev
+  }
+  draftDaily.value = [...row.dailyVisits]
+  draftVersion.value++
+}
+
+const cancelEditRow = () => {
+  editingUsuario.value = null
+  draftRow.value = null
+  draftDaily.value = null
+  draftVersion.value++
+}
+
+const saveEditRow = () => {
+  const usuario = editingUsuario.value
+  const draft = draftRow.value
+  const daily = draftDaily.value
+  if (!usuario || !draft) return
+
+  const idx = masterIndexMap.value.get(usuario)
+  let updatedWorker: MasterWithMeta | null = null
+  let masterChanged = false
+
+  if (idx !== undefined) {
+    const current = masterCatalog.value[idx]
+    const nextWorker: MasterWithMeta = {
+      ...current,
+      zona: draft.zona.trim().toUpperCase(),
+      subgerente: draft.subgerente.trim().toUpperCase(),
+      nombreCompletoGestor: draft.nombreCompletoGestor.trim().toUpperCase(),
+      sala: draft.sala.trim(),
+      cadena: draft.cadena.trim(),
+      sucursal: draft.sucursal.trim(),
+      valPrev: Math.max(0, Number(draft.valPrev) || 0),
+      updatedAt: new Date().toISOString()
+    }
+    masterChanged =
+      nextWorker.zona !== current.zona ||
+      nextWorker.subgerente !== current.subgerente ||
+      nextWorker.nombreCompletoGestor !== current.nombreCompletoGestor ||
+      nextWorker.sala !== current.sala ||
+      nextWorker.cadena !== current.cadena ||
+      nextWorker.sucursal !== current.sucursal ||
+      nextWorker.valPrev !== current.valPrev
+
+    if (masterChanged) {
+      const nextList = [...masterCatalog.value]
+      nextList[idx] = nextWorker
+      masterCatalog.value = nextList
+      updatedWorker = nextWorker
+    }
+  }
+
+  // Actualizar visitas diarias en workingData usando Map O(1)
+  if (daily) {
+    const keys = [
+      normalizePersonKey(usuario),
+      normalizePersonKey(updatedWorker?.nombre || masterCatalog.value[idx ?? -1]?.nombre || '')
+    ].filter(Boolean)
+    let rowIdx: number | undefined
+    for (const k of keys) {
+      rowIdx = workingDataRowMap.value.get(k)
+      if (rowIdx !== undefined) break
+    }
+    const cleanDaily = daily.map(v => Math.max(0, Number(v) || 0))
+    const currentRows = workingData.value.rows
+    const existingVisits = rowIdx !== undefined ? currentRows[rowIdx].values : null
+    const dailyChanged = !existingVisits || cleanDaily.some((v, i) => v !== (Number(existingVisits[i]) || 0))
+
+    if (dailyChanged) {
+      const nextRows = [...currentRows]
+      if (rowIdx !== undefined) {
+        nextRows[rowIdx] = { ...nextRows[rowIdx], values: cleanDaily }
+      } else {
+        nextRows.push({ nombre: usuario, values: cleanDaily, total: 0 })
+      }
+      const nextTable = { ...workingData.value, rows: nextRows }
+      recalculateMatrix(nextTable)
+      workingData.value = nextTable
+    }
+  }
+
+  editingUsuario.value = null
+  draftRow.value = null
+  draftDaily.value = null
+  draftVersion.value++
+
+  if (updatedWorker) {
+    scheduleSingleRowPersist(updatedWorker)
+    showToast(`✓ Fila "${usuario}" guardada (sincronización diferida)`)
+  } else {
+    showToast(`✓ Visitas de "${usuario}" actualizadas`)
+  }
 }
 
 const allVisibleSelected = computed(() => {
-  const vis = filteredAuditRows.value.slice(0, displayLimit.value)
+  const vis = paginatedAuditRows.value
   return vis.length > 0 && vis.every(r => selectedUsuarios.value.has(r.usuario))
 })
 
 const toggleSelectOne = (u: string) => {
-  if (selectedUsuarios.value.has(u)) selectedUsuarios.value.delete(u)
-  else selectedUsuarios.value.add(u)
+  const next = new Set(selectedUsuarios.value)
+  if (next.has(u)) next.delete(u)
+  else next.add(u)
+  selectedUsuarios.value = next
 }
 
 const toggleSelectAllVisible = () => {
-  const vis = filteredAuditRows.value.slice(0, displayLimit.value)
-  if (allVisibleSelected.value) vis.forEach(r => selectedUsuarios.value.delete(r.usuario))
-  else vis.forEach(r => selectedUsuarios.value.add(r.usuario))
+  const vis = paginatedAuditRows.value
+  const next = new Set(selectedUsuarios.value)
+  if (allVisibleSelected.value) vis.forEach(r => next.delete(r.usuario))
+  else vis.forEach(r => next.add(r.usuario))
+  selectedUsuarios.value = next
 }
 
 const deleteSelectedMercaderistas = async () => {
@@ -757,7 +1121,7 @@ const deleteSelectedMercaderistas = async () => {
   if (count === 0) return
   if (!confirm(`¿Eliminar ${count} mercaderista(s) seleccionados? Se sincronizará con Supabase.`)) return
   masterCatalog.value = masterCatalog.value.filter(m => !selectedUsuarios.value.has(m.usuario))
-  selectedUsuarios.value.clear()
+  selectedUsuarios.value = new Set()
   await persistMaster(masterCatalog.value)
   showToast(`🗑️ ${count} mercaderista(s) eliminados`)
 }
@@ -816,27 +1180,6 @@ const openDrillDownAll = (weekLabel: string) => {
   drillDown.show = true
 }
 
-const updatePrevDay = async (usuario: string, val: number) => {
-  const target = masterCatalog.value.find(m => m.usuario === usuario)
-  if (!target) return
-  target.valPrev = Math.max(0, val || 0)
-  masterCatalog.value = [...masterCatalog.value]
-  await persistMaster(masterCatalog.value)
-}
-
-const updateDaily = (row: MercaderistaAuditRow, dIdx: number, val: number) => {
-  const cleanVal = Math.max(0, val || 0)
-  const keys = [normalizePersonKey(row.usuario), normalizePersonKey(row.nombre)].filter(Boolean)
-  let tr = workingData.value.rows.find(r => keys.includes(normalizePersonKey(r.nombre)))
-  if (!tr) {
-    tr = { nombre: row.usuario, values: new Array(workingData.value.datesFormatted.length).fill(0), total: 0 }
-    workingData.value.rows.push(tr)
-  }
-  tr.values[dIdx] = cleanVal
-  recalculateMatrix(workingData.value)
-  workingData.value = { ...workingData.value }
-}
-
 const addMercaderista = async () => {
   if (!newItem.usuario.trim() || !newItem.nombre.trim()) {
     showToast('⚠️ Ingresa al menos Nombre y Usuario TeamCore')
@@ -876,6 +1219,7 @@ const addMercaderista = async () => {
 
 const deleteMercaderista = async (usuario: string) => {
   if (!confirm(`¿Eliminar al mercaderista "${usuario}"?`)) return
+  if (editingUsuario.value === usuario) cancelEditRow()
   masterCatalog.value = masterCatalog.value.filter(m => m.usuario !== usuario)
   await persistMaster(masterCatalog.value)
   showToast(`🗑️ Mercaderista "${usuario}" eliminado`)

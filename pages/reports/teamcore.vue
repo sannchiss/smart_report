@@ -9,8 +9,73 @@
       @refresh="resetFlow"
     />
 
+    <!-- Barra superior: selector de vista + fecha de corte activa -->
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-semibold">
+          <span class="text-zinc-500">Fecha de corte:</span>
+          <input
+            v-model="activeReportDate"
+            type="date"
+            class="bg-transparent font-mono font-bold text-zinc-900 dark:text-zinc-100 focus:outline-none"
+          />
+        </label>
+        <span
+          v-if="saveToast"
+          class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
+        >
+          {{ saveToast }}
+        </span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          @click="activeView = 'flow'"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer"
+          :class="activeView === 'flow' ? 'bg-brand-600 text-white border-brand-600' : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 hover:border-brand-500/60'"
+        >
+          <span>Flujo de Carga</span>
+        </button>
+        <button
+          type="button"
+          @click="activeView = 'history'"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer"
+          :class="activeView === 'history' ? 'bg-purple-600 text-white border-purple-600' : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 hover:border-purple-500/60'"
+        >
+          <span>Historial Supabase</span>
+          <span v-if="historyCount > 0" class="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-white/20">
+            {{ historyCount }}
+          </span>
+        </button>
+        <button
+          type="button"
+          @click="activeView = 'consolidated'"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer"
+          :class="activeView === 'consolidated' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 hover:border-indigo-500/60'"
+        >
+          <span>Consolidado Diario y Correo</span>
+        </button>
+      </div>
+    </div>
+
+    <TeamCoreHistoryPanel
+      v-if="activeView === 'history'"
+      ref="historyPanelRef"
+      :busy-key="historyBusyKey"
+      @open-report="handleOpenHistoryReport"
+      @download-excel="handleDownloadHistoryExcel"
+      @load-missing="handleLoadMissingModule"
+      @count-change="historyCount = $event"
+    />
+
+    <TeamCoreDailyConsolidated
+      v-else-if="activeView === 'consolidated'"
+      @close="activeView = 'flow'"
+    />
+
     <!-- Stepper de Navegación Visual / Barra de Progreso (4 Pasos) -->
-    <div class="inspira-card p-3 sm:p-4">
+    <div v-show="activeView === 'flow'" class="inspira-card p-3 sm:p-4">
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <!-- Paso 1: Carga de Archivos -->
         <div
@@ -147,6 +212,7 @@
     </div>
 
     <!-- Contenido Dinámico según el Paso Activo con Transición -->
+    <div v-show="activeView === 'flow'">
     <transition name="slide-fade" mode="out-in">
       <!-- PASO 1: CARGA DE ARCHIVOS -->
       <div v-if="currentStep === 1" key="step-1">
@@ -186,6 +252,7 @@
         />
       </div>
     </transition>
+    </div>
 
     <!-- Modal / Cortina de Transición Cinematográfica (Senior UX) -->
     <transition name="fade">
@@ -245,7 +312,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   Check,
   Sparkles
@@ -255,13 +323,23 @@ import TeamCoreUploader from '~/components/reports/teamcore/TeamCoreUploader.vue
 import TeamCoreDateFilter from '~/components/reports/teamcore/TeamCoreDateFilter.vue'
 import TeamCoreResults from '~/components/reports/teamcore/TeamCoreResults.vue'
 import TeamCoreMercaderistasResults from '~/components/reports/teamcore/TeamCoreMercaderistasResults.vue'
+import TeamCoreDailyConsolidated from '~/components/reports/teamcore/TeamCoreDailyConsolidated.vue'
+import TeamCoreHistoryPanel from '~/components/reports/teamcore/TeamCoreHistoryPanel.vue'
 import {
   useTeamCoreProcessor,
   type TeamCoreRawData,
   type TeamCoreTransformedTable
 } from '~/composables/useTeamCoreProcessor'
+import { useTeamCoreMercaderistas } from '~/composables/useTeamCoreMercaderistas'
 
+const route = useRoute()
 const currentStep = ref(1)
+const activeView = ref<'flow' | 'history' | 'consolidated'>('flow')
+const activeReportDate = ref(new Date().toISOString().slice(0, 10))
+const historyCount = ref(0)
+const historyBusyKey = ref('')
+const saveToast = ref('')
+const historyPanelRef = ref<{ refresh: () => Promise<void> } | null>(null)
 const resultsActiveTab = ref<'data' | 'gestores' | 'td'>('data')
 const selectedType = ref<'gestores' | 'mercaderistas'>('gestores')
 
@@ -273,7 +351,183 @@ const isTransitioning = ref(false)
 const transitionProgress = ref(0)
 const transitionMessage = ref('Iniciando procesamiento...')
 
-const { filterTeamCoreByDates } = useTeamCoreProcessor()
+const {
+  filterTeamCoreByDates,
+  calculateGestoresAudit,
+  calculateTdGestor,
+  exportFullTeamCoreWorkbook
+} = useTeamCoreProcessor()
+const {
+  calculateMercaderistasAudit,
+  calculateTdMercaderistas,
+  exportFullMercaderistasWorkbook
+} = useTeamCoreMercaderistas()
+
+const showSaveToast = (msg: string) => {
+  saveToast.value = msg
+  setTimeout(() => { saveToast.value = '' }, 3200)
+}
+
+const buildRankingFromRows = (rows: Array<{ nombre: string; zona: string; cumplimientoMensual: number; totalReal: number; totalCob: number }>) => {
+  const valid = rows
+    .filter(r => Number.isFinite(r.cumplimientoMensual) && r.totalCob > 0)
+    .map(r => ({
+      nombre: r.nombre,
+      zona: r.zona,
+      pct: r.cumplimientoMensual,
+      real: Math.round(r.totalReal || 0),
+      cob: Math.round(r.totalCob || 0)
+    }))
+  const desc = [...valid].sort((a, b) => b.pct - a.pct)
+  const asc = [...valid].sort((a, b) => a.pct - b.pct)
+  return { top3: desc.slice(0, 3), bottom3: asc.slice(0, 3) }
+}
+
+const persistDailySnapshot = async (result: TeamCoreTransformedTable, fileName: string, reportDateOverride?: string) => {
+  const reportDate = reportDateOverride || activeReportDate.value || new Date().toISOString().slice(0, 10)
+  try {
+    if (result.reportType === 'mercaderistas') {
+      const audit = calculateMercaderistasAudit(result)
+      const td = calculateTdMercaderistas(audit.rows)
+      const rows = audit.rows.map(r => ({
+        nombre: r.nombre || r.usuario || '',
+        usuario: r.usuario,
+        zona: r.zona,
+        nombreCompletoGestor: r.nombreCompletoGestor,
+        sala: r.sala,
+        totalReal: r.totalReal,
+        totalCob: r.totalCob,
+        cumplimientoMensual: r.cumplimientoMensual
+      }))
+      const { top3, bottom3 } = buildRankingFromRows(rows)
+      const res: any = await $fetch('/api/teamcore/daily-report', {
+        method: 'POST',
+        body: {
+          module: 'mercaderistas',
+          reportDate,
+          periodLabel: audit.monthDays?.[0]?.isoDate?.slice(0, 7) || '',
+          fileName,
+          summary: {
+            total: audit.totalMercaderistas,
+            totalVisitas: rows.reduce((acc, r) => acc + (r.totalReal || 0), 0),
+            avgMensual: audit.avgCumplimientoMensual,
+            top3,
+            bottom3
+          },
+          td,
+          rows,
+          matrixJson: result
+        }
+      })
+      showSaveToast(res?.syncedSupabase ? `Guardado en Supabase (${reportDate})` : `Guardado local (${reportDate})`)
+    } else {
+      const audit = calculateGestoresAudit(result)
+      const td = calculateTdGestor(audit.rows)
+      const rows = audit.rows.map(r => ({
+        nombre: r.nombreCompleto || r.nombreTcore || '',
+        zona: r.zona,
+        subgerente: r.subgerente,
+        totalReal: r.totalReal,
+        totalCob: r.totalCob,
+        cumplimientoMensual: r.cumplimientoMensual
+      }))
+      const { top3, bottom3 } = buildRankingFromRows(rows)
+      const res: any = await $fetch('/api/teamcore/daily-report', {
+        method: 'POST',
+        body: {
+          module: 'gestores',
+          reportDate,
+          periodLabel: audit.monthDays?.[0]?.isoDate?.slice(0, 7) || '',
+          fileName,
+          summary: {
+            total: td.grandTotal.totalGestores,
+            totalVisitas: rows.reduce((acc, r) => acc + (r.totalReal || 0), 0),
+            avgMensual: td.grandTotal.avgCumplimientoMensual,
+            top3,
+            bottom3
+          },
+          td,
+          rows,
+          matrixJson: result
+        }
+      })
+      showSaveToast(res?.syncedSupabase ? `Guardado en Supabase (${reportDate})` : `Guardado local (${reportDate})`)
+    }
+    historyPanelRef.value?.refresh()
+  } catch (err) {
+    console.warn('No se pudo guardar snapshot diario consolidado:', err)
+  }
+}
+
+const handleOpenHistoryReport = async ({ date, module }: { date: string; module: 'gestores' | 'mercaderistas' }) => {
+  historyBusyKey.value = `${date}-open-${module}`
+  try {
+    const res: any = await $fetch(`/api/teamcore/daily-report?date=${encodeURIComponent(date)}`)
+    const rep = res?.report
+    const matrix: TeamCoreTransformedTable | null =
+      module === 'gestores' ? rep?.gestoresMatrixJson : rep?.mercaderistasMatrixJson
+
+    if (!matrix) {
+      alert('Este registro histórico no tiene matriz guardada para editar. Vuelve a procesar el archivo para habilitar edición y descarga.')
+      return
+    }
+    activeReportDate.value = date
+    selectedType.value = module
+    transformedData.value = matrix
+    resultsActiveTab.value = 'data'
+    currentStep.value = 3
+    activeView.value = 'flow'
+  } finally {
+    historyBusyKey.value = ''
+  }
+}
+
+const handleDownloadHistoryExcel = async ({ date, module }: { date: string; module: 'gestores' | 'mercaderistas' }) => {
+  historyBusyKey.value = `${date}-dl-${module}`
+  try {
+    const res: any = await $fetch(`/api/teamcore/daily-report?date=${encodeURIComponent(date)}`)
+    const rep = res?.report
+    const matrix: TeamCoreTransformedTable | null =
+      module === 'gestores' ? rep?.gestoresMatrixJson : rep?.mercaderistasMatrixJson
+
+    if (!matrix) {
+      alert('Este registro histórico no tiene matriz guardada para exportar. Vuelve a procesar el archivo para habilitar la descarga.')
+      return
+    }
+    if (module === 'mercaderistas') {
+      const audit = calculateMercaderistasAudit(matrix)
+      const td = calculateTdMercaderistas(audit.rows)
+      await exportFullMercaderistasWorkbook(matrix, audit, td)
+    } else {
+      const audit = calculateGestoresAudit(matrix)
+      const td = calculateTdGestor(audit.rows)
+      await exportFullTeamCoreWorkbook(matrix, audit, td)
+    }
+  } finally {
+    historyBusyKey.value = ''
+  }
+}
+
+const handleLoadMissingModule = ({ date, module }: { date: string; module: 'gestores' | 'mercaderistas' }) => {
+  activeReportDate.value = date
+  selectedType.value = module
+  rawData.value = null
+  transformedData.value = null
+  currentStep.value = 1
+  activeView.value = 'flow'
+}
+
+onMounted(async () => {
+  if (route.query.view === 'history') {
+    activeView.value = 'history'
+  } else if (route.query.view === 'consolidated') {
+    activeView.value = 'consolidated'
+  }
+  try {
+    const res: any = await $fetch('/api/teamcore/daily-report')
+    historyCount.value = Array.isArray(res?.dates) ? res.dates.length : 0
+  } catch {}
+})
 
 // Cuando se carga el archivo (Paso 1)
 const onDataLoaded = (data: TeamCoreRawData) => {
@@ -302,6 +556,7 @@ const onDatesConfirmed = (selectedDates: string[]) => {
 
       const result = filterTeamCoreByDates(rawData.value!, selectedDates)
       transformedData.value = result
+      persistDailySnapshot(result, rawData.value!.fileName)
 
       setTimeout(() => {
         transitionProgress.value = 100

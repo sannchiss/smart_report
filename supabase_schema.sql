@@ -65,3 +65,35 @@ CREATE TABLE IF NOT EXISTS historico_reportes (
 
 CREATE INDEX IF NOT EXISTS idx_historico_reportes_modulo_fecha
   ON historico_reportes (tipo_modulo, fecha_corte DESC);
+
+-- 4. Registro Diario Consolidado (1 fila por fecha_corte, 2 bloques independientes)
+CREATE TABLE IF NOT EXISTS teamcore_daily_reports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  report_date DATE UNIQUE NOT NULL,
+  period_label TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'parcial_gestores'
+    CHECK (status IN ('parcial_gestores', 'parcial_mercaderistas', 'consolidado')),
+  -- Bloque A: Supervisores / Gestores (aislado)
+  gestores_loaded_at TIMESTAMPTZ,
+  gestores_file_name TEXT DEFAULT '',
+  gestores_summary JSONB,
+  gestores_td JSONB,
+  gestores_rows JSONB,
+  gestores_matrix_json JSONB,
+  -- Bloque B: Mercaderistas (aislado)
+  mercaderistas_loaded_at TIMESTAMPTZ,
+  mercaderistas_file_name TEXT DEFAULT '',
+  mercaderistas_summary JSONB,
+  mercaderistas_td JSONB,
+  mercaderistas_rows JSONB,
+  mercaderistas_matrix_json JSONB,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Migración idempotente para instancias existentes
+ALTER TABLE teamcore_daily_reports
+  ADD COLUMN IF NOT EXISTS gestores_matrix_json JSONB,
+  ADD COLUMN IF NOT EXISTS mercaderistas_matrix_json JSONB;
+
+CREATE INDEX IF NOT EXISTS idx_daily_reports_date
+  ON teamcore_daily_reports (report_date DESC);
