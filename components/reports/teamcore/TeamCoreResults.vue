@@ -1862,53 +1862,22 @@
                   <td class="py-2.5 px-3 text-left font-sans text-xs text-emerald-800 dark:text-emerald-200">
                     {{ group.gestores.length }} colaboradores registrados
                   </td>
-                  <!-- Semáforos en la cabecera de la zona -->
-                  <td class="py-2 px-2 text-center">
+                  <!-- Semáforos clickeables en la cabecera de la zona -->
+                  <td
+                    v-for="col in tdWeekCols"
+                    :key="`zh-${group.zona}-${col.key}`"
+                    class="py-2 px-2 text-center cursor-pointer hover:underline decoration-emerald-600/70 underline-offset-2"
+                    :class="col.key === 'mensual' ? 'px-3 bg-emerald-100/60 dark:bg-emerald-950/60' : ''"
+                    :title="`Ver detalle ${group.zona} — ${col.label}`"
+                    @click.stop="openZoneTdDrillDown(group, col.key)"
+                  >
                     <div class="inline-flex items-center justify-center gap-1.5">
-                      <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="group.avgSem1Pct >= 0.84 ? 'bg-emerald-600' : group.avgSem1Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                        {{ group.avgSem1Pct >= 0.84 ? '✓' : group.avgSem1Pct >= 0.73 ? '!' : '✕' }}
+                      <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="getTdGroupPct(group, col.key) >= 0.84 ? 'bg-emerald-600' : getTdGroupPct(group, col.key) >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
+                        {{ getTdGroupPct(group, col.key) >= 0.84 ? '✓' : getTdGroupPct(group, col.key) >= 0.73 ? '!' : '✕' }}
                       </span>
-                      <span class="font-bold text-xs">{{ (group.avgSem1Pct * 100).toFixed(1) }}%</span>
-                    </div>
-                  </td>
-                  <td class="py-2 px-2 text-center">
-                    <div class="inline-flex items-center justify-center gap-1.5">
-                      <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="group.avgSem2Pct >= 0.84 ? 'bg-emerald-600' : group.avgSem2Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                        {{ group.avgSem2Pct >= 0.84 ? '✓' : group.avgSem2Pct >= 0.73 ? '!' : '✕' }}
+                      <span :class="col.key === 'mensual' ? 'font-extrabold text-xs text-emerald-950 dark:text-emerald-100' : 'font-bold text-xs'">
+                        {{ (getTdGroupPct(group, col.key) * 100).toFixed(1) }}%
                       </span>
-                      <span class="font-bold text-xs">{{ (group.avgSem2Pct * 100).toFixed(1) }}%</span>
-                    </div>
-                  </td>
-                  <td class="py-2 px-2 text-center">
-                    <div class="inline-flex items-center justify-center gap-1.5">
-                      <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="group.avgSem3Pct >= 0.84 ? 'bg-emerald-600' : group.avgSem3Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                        {{ group.avgSem3Pct >= 0.84 ? '✓' : group.avgSem3Pct >= 0.73 ? '!' : '✕' }}
-                      </span>
-                      <span class="font-bold text-xs">{{ (group.avgSem3Pct * 100).toFixed(1) }}%</span>
-                    </div>
-                  </td>
-                  <td class="py-2 px-2 text-center">
-                    <div class="inline-flex items-center justify-center gap-1.5">
-                      <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="group.avgSem4Pct >= 0.84 ? 'bg-emerald-600' : group.avgSem4Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                        {{ group.avgSem4Pct >= 0.84 ? '✓' : group.avgSem4Pct >= 0.73 ? '!' : '✕' }}
-                      </span>
-                      <span class="font-bold text-xs">{{ (group.avgSem4Pct * 100).toFixed(1) }}%</span>
-                    </div>
-                  </td>
-                  <td class="py-2 px-2 text-center">
-                    <div class="inline-flex items-center justify-center gap-1.5">
-                      <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="group.avgSem5Pct >= 0.84 ? 'bg-emerald-600' : group.avgSem5Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                        {{ group.avgSem5Pct >= 0.84 ? '✓' : group.avgSem5Pct >= 0.73 ? '!' : '✕' }}
-                      </span>
-                      <span class="font-bold text-xs">{{ (group.avgSem5Pct * 100).toFixed(1) }}%</span>
-                    </div>
-                  </td>
-                  <td class="py-2 px-3 text-center bg-emerald-100/60 dark:bg-emerald-950/60">
-                    <div class="inline-flex items-center justify-center gap-1.5">
-                      <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="group.avgCumplimientoMensual >= 0.84 ? 'bg-emerald-600' : group.avgCumplimientoMensual >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                        {{ group.avgCumplimientoMensual >= 0.84 ? '✓' : group.avgCumplimientoMensual >= 0.73 ? '!' : '✕' }}
-                      </span>
-                      <span class="font-extrabold text-xs text-emerald-950 dark:text-emerald-100">{{ (group.avgCumplimientoMensual * 100).toFixed(1) }}%</span>
                     </div>
                   </td>
                 </tr>
@@ -1923,77 +1892,42 @@
                     <td class="py-2 px-3 text-left sticky left-0 z-10 bg-inherit border-r border-zinc-200 dark:border-zinc-800 text-zinc-400">
                       <!-- Celda vacía para jerarquía como en Excel -->
                     </td>
-                    <td class="py-2 px-3 text-left font-sans font-medium text-zinc-900 dark:text-zinc-100 border-r border-zinc-200 dark:border-zinc-800">
+                    <td
+                      class="py-2 px-3 text-left font-sans font-medium text-zinc-900 dark:text-zinc-100 border-r border-zinc-200 dark:border-zinc-800 cursor-pointer hover:text-emerald-600 dark:hover:text-emerald-400"
+                      title="Ver desglose semanal del colaborador"
+                      @click="openGestorDrillDown(g)"
+                    >
                       <div class="flex items-center justify-between gap-2">
-                        <span class="font-semibold">{{ g.nombreCompleto }}</span>
+                        <span class="font-semibold hover:underline">{{ g.nombreCompleto }}</span>
                         <span class="text-[9px] text-zinc-400 font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800">{{ g.cargo }}</span>
                       </div>
                     </td>
 
-                    <!-- Sem 1 con Semáforo -->
-                    <td class="py-2 px-2 text-center border-r border-zinc-200/50 dark:border-zinc-800/50">
+                    <!-- Sem 1..5 y Mensual clickeables con Semáforo -->
+                    <td
+                      v-for="col in tdWeekCols"
+                      :key="`g-${g.usuario}-${col.key}`"
+                      class="py-2 px-2 text-center cursor-pointer hover:bg-emerald-500/10 hover:underline underline-offset-2"
+                      :class="col.key === 'mensual' ? 'px-3 border-l border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50' : 'border-r border-zinc-200/50 dark:border-zinc-800/50'"
+                      :title="`Ver detalle ${g.nombreCompleto} — ${col.label}`"
+                      @click="openGestorDrillDown(g)"
+                    >
                       <div class="inline-flex items-center justify-center gap-1.5">
-                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="g.sem1.pct >= 0.84 ? 'bg-emerald-600' : g.sem1.pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                          {{ g.sem1.pct >= 0.84 ? '✓' : g.sem1.pct >= 0.73 ? '!' : '✕' }}
+                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="getTdGestorPct(g, col.key) >= 0.84 ? 'bg-emerald-600' : getTdGestorPct(g, col.key) >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
+                          {{ getTdGestorPct(g, col.key) >= 0.84 ? '✓' : getTdGestorPct(g, col.key) >= 0.73 ? '!' : '✕' }}
                         </span>
-                        <span class="font-bold">{{ (g.sem1.pct * 100).toFixed(1) }}%</span>
-                      </div>
-                    </td>
-
-                    <!-- Sem 2 con Semáforo -->
-                    <td class="py-2 px-2 text-center border-r border-zinc-200/50 dark:border-zinc-800/50">
-                      <div class="inline-flex items-center justify-center gap-1.5">
-                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="g.sem2.pct >= 0.84 ? 'bg-emerald-600' : g.sem2.pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                          {{ g.sem2.pct >= 0.84 ? '✓' : g.sem2.pct >= 0.73 ? '!' : '✕' }}
-                        </span>
-                        <span class="font-bold">{{ (g.sem2.pct * 100).toFixed(1) }}%</span>
-                      </div>
-                    </td>
-
-                    <!-- Sem 3 con Semáforo -->
-                    <td class="py-2 px-2 text-center border-r border-zinc-200/50 dark:border-zinc-800/50">
-                      <div class="inline-flex items-center justify-center gap-1.5">
-                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="g.sem3.pct >= 0.84 ? 'bg-emerald-600' : g.sem3.pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                          {{ g.sem3.pct >= 0.84 ? '✓' : g.sem3.pct >= 0.73 ? '!' : '✕' }}
-                        </span>
-                        <span class="font-bold">{{ (g.sem3.pct * 100).toFixed(1) }}%</span>
-                      </div>
-                    </td>
-
-                    <!-- Sem 4 con Semáforo -->
-                    <td class="py-2 px-2 text-center border-r border-zinc-200/50 dark:border-zinc-800/50">
-                      <div class="inline-flex items-center justify-center gap-1.5">
-                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="g.sem4.pct >= 0.84 ? 'bg-emerald-600' : g.sem4.pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                          {{ g.sem4.pct >= 0.84 ? '✓' : g.sem4.pct >= 0.73 ? '!' : '✕' }}
-                        </span>
-                        <span class="font-bold">{{ (g.sem4.pct * 100).toFixed(1) }}%</span>
-                      </div>
-                    </td>
-
-                    <!-- Sem 5 con Semáforo -->
-                    <td class="py-2 px-2 text-center border-r border-zinc-200/50 dark:border-zinc-800/50">
-                      <div class="inline-flex items-center justify-center gap-1.5">
-                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="g.sem5.pct >= 0.84 ? 'bg-emerald-600' : g.sem5.pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                          {{ g.sem5.pct >= 0.84 ? '✓' : g.sem5.pct >= 0.73 ? '!' : '✕' }}
-                        </span>
-                        <span class="font-bold">{{ (g.sem5.pct * 100).toFixed(1) }}%</span>
-                      </div>
-                    </td>
-
-                    <!-- Mensual con Semáforo -->
-                    <td class="py-2 px-3 text-center border-l border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50">
-                      <div class="inline-flex items-center justify-center gap-1.5">
-                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="g.cumplimientoMensual >= 0.84 ? 'bg-emerald-600' : g.cumplimientoMensual >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                          {{ g.cumplimientoMensual >= 0.84 ? '✓' : g.cumplimientoMensual >= 0.73 ? '!' : '✕' }}
-                        </span>
-                        <span class="font-extrabold text-xs" :class="g.cumplimientoMensual >= 0.84 ? 'text-emerald-700 dark:text-emerald-300' : g.cumplimientoMensual >= 0.73 ? 'text-amber-700 dark:text-amber-300' : 'text-rose-700 dark:text-rose-300'">
-                          {{ (g.cumplimientoMensual * 100).toFixed(1) }}%
+                        <span
+                          :class="col.key === 'mensual'
+                            ? ['font-extrabold text-xs', g.cumplimientoMensual >= 0.84 ? 'text-emerald-700 dark:text-emerald-300' : g.cumplimientoMensual >= 0.73 ? 'text-amber-700 dark:text-amber-300' : 'text-rose-700 dark:text-rose-300']
+                            : 'font-bold'"
+                        >
+                          {{ (getTdGestorPct(g, col.key) * 100).toFixed(1) }}%
                         </span>
                       </div>
                     </td>
                   </tr>
 
-                  <!-- Fila de Subtotal Oficial de la Zona (Idéntico a Capture 1) -->
+                  <!-- Fila de Subtotal Oficial de la Zona (clickeable para ver colaboradores) -->
                   <tr class="bg-[#E2EFDA] dark:bg-[#1C3317] font-bold text-[#274E13] dark:text-[#A9D18E] border-b-2 border-emerald-300 dark:border-emerald-800">
                     <td class="py-2.5 px-3 text-left sticky left-0 z-10 bg-inherit uppercase tracking-wide">
                       {{ group.zona }} Total
@@ -2001,52 +1935,21 @@
                     <td class="py-2.5 px-3 text-left font-sans text-xs italic">
                       Subtotal promedio ({{ group.gestores.length }} colaboradores)
                     </td>
-                    <td class="py-2 px-2 text-center border-r border-emerald-200 dark:border-emerald-900">
+                    <td
+                      v-for="col in tdWeekCols"
+                      :key="`zs-${group.zona}-${col.key}`"
+                      class="py-2 px-2 text-center cursor-pointer hover:underline decoration-emerald-700 underline-offset-2"
+                      :class="col.key === 'mensual' ? 'px-3 border-l border-emerald-200 dark:border-emerald-900' : 'border-r border-emerald-200 dark:border-emerald-900'"
+                      :title="`Ver listado de ${group.zona} — ${col.label}`"
+                      @click="openZoneTdDrillDown(group, col.key)"
+                    >
                       <div class="inline-flex items-center justify-center gap-1.5">
-                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="group.avgSem1Pct >= 0.84 ? 'bg-emerald-600' : group.avgSem1Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                          {{ group.avgSem1Pct >= 0.84 ? '✓' : group.avgSem1Pct >= 0.73 ? '!' : '✕' }}
+                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="getTdGroupPct(group, col.key) >= 0.84 ? 'bg-emerald-600' : getTdGroupPct(group, col.key) >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
+                          {{ getTdGroupPct(group, col.key) >= 0.84 ? '✓' : getTdGroupPct(group, col.key) >= 0.73 ? '!' : '✕' }}
                         </span>
-                        <span class="font-bold">{{ (group.avgSem1Pct * 100).toFixed(1) }}%</span>
-                      </div>
-                    </td>
-                    <td class="py-2 px-2 text-center border-r border-emerald-200 dark:border-emerald-900">
-                      <div class="inline-flex items-center justify-center gap-1.5">
-                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="group.avgSem2Pct >= 0.84 ? 'bg-emerald-600' : group.avgSem2Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                          {{ group.avgSem2Pct >= 0.84 ? '✓' : group.avgSem2Pct >= 0.73 ? '!' : '✕' }}
+                        <span :class="col.key === 'mensual' ? 'font-extrabold text-xs' : 'font-bold'">
+                          {{ (getTdGroupPct(group, col.key) * 100).toFixed(1) }}%
                         </span>
-                        <span class="font-bold">{{ (group.avgSem2Pct * 100).toFixed(1) }}%</span>
-                      </div>
-                    </td>
-                    <td class="py-2 px-2 text-center border-r border-emerald-200 dark:border-emerald-900">
-                      <div class="inline-flex items-center justify-center gap-1.5">
-                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="group.avgSem3Pct >= 0.84 ? 'bg-emerald-600' : group.avgSem3Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                          {{ group.avgSem3Pct >= 0.84 ? '✓' : group.avgSem3Pct >= 0.73 ? '!' : '✕' }}
-                        </span>
-                        <span class="font-bold">{{ (group.avgSem3Pct * 100).toFixed(1) }}%</span>
-                      </div>
-                    </td>
-                    <td class="py-2 px-2 text-center border-r border-emerald-200 dark:border-emerald-900">
-                      <div class="inline-flex items-center justify-center gap-1.5">
-                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="group.avgSem4Pct >= 0.84 ? 'bg-emerald-600' : group.avgSem4Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                          {{ group.avgSem4Pct >= 0.84 ? '✓' : group.avgSem4Pct >= 0.73 ? '!' : '✕' }}
-                        </span>
-                        <span class="font-bold">{{ (group.avgSem4Pct * 100).toFixed(1) }}%</span>
-                      </div>
-                    </td>
-                    <td class="py-2 px-2 text-center border-r border-emerald-200 dark:border-emerald-900">
-                      <div class="inline-flex items-center justify-center gap-1.5">
-                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="group.avgSem5Pct >= 0.84 ? 'bg-emerald-600' : group.avgSem5Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                          {{ group.avgSem5Pct >= 0.84 ? '✓' : group.avgSem5Pct >= 0.73 ? '!' : '✕' }}
-                        </span>
-                        <span class="font-bold">{{ (group.avgSem5Pct * 100).toFixed(1) }}%</span>
-                      </div>
-                    </td>
-                    <td class="py-2 px-3 text-center border-l border-emerald-200 dark:border-emerald-900">
-                      <div class="inline-flex items-center justify-center gap-1.5">
-                        <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="group.avgCumplimientoMensual >= 0.84 ? 'bg-emerald-600' : group.avgCumplimientoMensual >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                          {{ group.avgCumplimientoMensual >= 0.84 ? '✓' : group.avgCumplimientoMensual >= 0.73 ? '!' : '✕' }}
-                        </span>
-                        <span class="font-extrabold text-xs">{{ (group.avgCumplimientoMensual * 100).toFixed(1) }}%</span>
                       </div>
                     </td>
                   </tr>
@@ -2060,7 +1963,7 @@
               </tr>
             </tbody>
 
-            <!-- Fila Oficial de Total General (Grand Total) -->
+            <!-- Fila Oficial de Total General (Grand Total — clickeable por semana y mensual) -->
             <tfoot class="sticky bottom-0 z-20 shadow-inner">
               <tr class="bg-zinc-900 text-white font-extrabold font-mono text-[12px] border-t-2 border-emerald-500">
                 <td class="py-3 px-3 text-left sticky left-0 z-30 bg-zinc-900 border-r border-zinc-800 uppercase tracking-wider">
@@ -2069,52 +1972,21 @@
                 <td class="py-3 px-3 text-left font-sans text-xs text-zinc-300 italic border-r border-zinc-800">
                   Consolidado nacional ({{ tdTable.grandTotal.totalGestores }} gestores)
                 </td>
-                <td class="py-3 px-2 text-center border-r border-zinc-800">
+                <td
+                  v-for="col in tdWeekCols"
+                  :key="`gt-${col.key}`"
+                  class="py-3 px-2 text-center cursor-pointer hover:bg-zinc-800 hover:underline decoration-emerald-400 underline-offset-2"
+                  :class="col.key === 'mensual' ? 'px-3 bg-zinc-950 border-l border-zinc-800' : 'border-r border-zinc-800'"
+                  :title="`Ver listado nacional — ${col.label}`"
+                  @click="openAllTdDrillDown(col.key)"
+                >
                   <div class="inline-flex items-center justify-center gap-1.5">
-                    <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="tdTable.grandTotal.avgSem1Pct >= 0.84 ? 'bg-emerald-600' : tdTable.grandTotal.avgSem1Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                      {{ tdTable.grandTotal.avgSem1Pct >= 0.84 ? '✓' : tdTable.grandTotal.avgSem1Pct >= 0.73 ? '!' : '✕' }}
+                    <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="getTdGrandPct(col.key) >= 0.84 ? 'bg-emerald-600' : getTdGrandPct(col.key) >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
+                      {{ getTdGrandPct(col.key) >= 0.84 ? '✓' : getTdGrandPct(col.key) >= 0.73 ? '!' : '✕' }}
                     </span>
-                    <span class="font-bold">{{ (tdTable.grandTotal.avgSem1Pct * 100).toFixed(1) }}%</span>
-                  </div>
-                </td>
-                <td class="py-3 px-2 text-center border-r border-zinc-800">
-                  <div class="inline-flex items-center justify-center gap-1.5">
-                    <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="tdTable.grandTotal.avgSem2Pct >= 0.84 ? 'bg-emerald-600' : tdTable.grandTotal.avgSem2Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                      {{ tdTable.grandTotal.avgSem2Pct >= 0.84 ? '✓' : tdTable.grandTotal.avgSem2Pct >= 0.73 ? '!' : '✕' }}
+                    <span :class="col.key === 'mensual' ? 'font-extrabold text-sm text-emerald-400' : 'font-bold'">
+                      {{ (getTdGrandPct(col.key) * 100).toFixed(1) }}%
                     </span>
-                    <span class="font-bold">{{ (tdTable.grandTotal.avgSem2Pct * 100).toFixed(1) }}%</span>
-                  </div>
-                </td>
-                <td class="py-3 px-2 text-center border-r border-zinc-800">
-                  <div class="inline-flex items-center justify-center gap-1.5">
-                    <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="tdTable.grandTotal.avgSem3Pct >= 0.84 ? 'bg-emerald-600' : tdTable.grandTotal.avgSem3Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                      {{ tdTable.grandTotal.avgSem3Pct >= 0.84 ? '✓' : tdTable.grandTotal.avgSem3Pct >= 0.73 ? '!' : '✕' }}
-                    </span>
-                    <span class="font-bold">{{ (tdTable.grandTotal.avgSem3Pct * 100).toFixed(1) }}%</span>
-                  </div>
-                </td>
-                <td class="py-3 px-2 text-center border-r border-zinc-800">
-                  <div class="inline-flex items-center justify-center gap-1.5">
-                    <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="tdTable.grandTotal.avgSem4Pct >= 0.84 ? 'bg-emerald-600' : tdTable.grandTotal.avgSem4Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                      {{ tdTable.grandTotal.avgSem4Pct >= 0.84 ? '✓' : tdTable.grandTotal.avgSem4Pct >= 0.73 ? '!' : '✕' }}
-                    </span>
-                    <span class="font-bold">{{ (tdTable.grandTotal.avgSem4Pct * 100).toFixed(1) }}%</span>
-                  </div>
-                </td>
-                <td class="py-3 px-2 text-center border-r border-zinc-800">
-                  <div class="inline-flex items-center justify-center gap-1.5">
-                    <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="tdTable.grandTotal.avgSem5Pct >= 0.84 ? 'bg-emerald-600' : tdTable.grandTotal.avgSem5Pct >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                      {{ tdTable.grandTotal.avgSem5Pct >= 0.84 ? '✓' : tdTable.grandTotal.avgSem5Pct >= 0.73 ? '!' : '✕' }}
-                    </span>
-                    <span class="font-bold">{{ (tdTable.grandTotal.avgSem5Pct * 100).toFixed(1) }}%</span>
-                  </div>
-                </td>
-                <td class="py-3 px-3 text-center bg-zinc-950 border-l border-zinc-800">
-                  <div class="inline-flex items-center justify-center gap-1.5">
-                    <span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[10px] font-bold shrink-0" :class="tdTable.grandTotal.avgCumplimientoMensual >= 0.84 ? 'bg-emerald-600' : tdTable.grandTotal.avgCumplimientoMensual >= 0.73 ? 'bg-amber-500' : 'bg-rose-600'">
-                      {{ tdTable.grandTotal.avgCumplimientoMensual >= 0.84 ? '✓' : tdTable.grandTotal.avgCumplimientoMensual >= 0.73 ? '!' : '✕' }}
-                    </span>
-                    <span class="font-extrabold text-sm text-emerald-400">{{ (tdTable.grandTotal.avgCumplimientoMensual * 100).toFixed(1) }}%</span>
                   </div>
                 </td>
               </tr>
@@ -2373,7 +2245,8 @@ import {
   normalizePersonKey,
   type TeamCoreTransformedTable,
   type TrafficLightInfo,
-  type GestorAuditRow
+  type GestorAuditRow,
+  type TdGestorGroup
 } from '~/composables/useTeamCoreProcessor'
 import {
   addColumnToMatrix,
@@ -2522,14 +2395,79 @@ const gestorDrill = reactive({
   rows: [] as Array<Record<string, any>>
 })
 
-const gestorDrillColumns: DrillDownColumn[] = [
+type TdWeekKey = 'sem1' | 'sem2' | 'sem3' | 'sem4' | 'sem5' | 'mensual'
+
+const tdWeekCols: Array<{ key: TdWeekKey; label: string }> = [
+  { key: 'sem1', label: 'Sem 1' },
+  { key: 'sem2', label: 'Sem 2' },
+  { key: 'sem3', label: 'Sem 3' },
+  { key: 'sem4', label: 'Sem 4' },
+  { key: 'sem5', label: 'Sem 5' },
+  { key: 'mensual', label: 'Mensual' }
+]
+
+const getTdGestorPct = (g: GestorAuditRow, key: TdWeekKey): number => {
+  if (key === 'mensual') return g.cumplimientoMensual
+  return g[key].pct
+}
+
+const getTdGroupPct = (group: TdGestorGroup, key: TdWeekKey): number => {
+  if (key === 'sem1') return group.avgSem1Pct
+  if (key === 'sem2') return group.avgSem2Pct
+  if (key === 'sem3') return group.avgSem3Pct
+  if (key === 'sem4') return group.avgSem4Pct
+  if (key === 'sem5') return group.avgSem5Pct
+  return group.avgCumplimientoMensual
+}
+
+const getTdGrandPct = (key: TdWeekKey): number => {
+  const gt = tdTable.value.grandTotal
+  if (key === 'sem1') return gt.avgSem1Pct
+  if (key === 'sem2') return gt.avgSem2Pct
+  if (key === 'sem3') return gt.avgSem3Pct
+  if (key === 'sem4') return gt.avgSem4Pct
+  if (key === 'sem5') return gt.avgSem5Pct
+  return gt.avgCumplimientoMensual
+}
+
+const gestorDrillColumns = ref<DrillDownColumn[]>([
+  { key: 'semana', label: 'Bloque' },
+  { key: 'meta', label: 'Meta / Cob.', align: 'center' },
+  { key: 'real', label: 'Realizadas', align: 'center' },
+  { key: 'pct', label: '% Cumpl.', align: 'center', isPct: true }
+])
+
+const tdPeopleDrillColumns: DrillDownColumn[] = [
+  { key: 'nombre', label: 'Colaborador' },
+  { key: 'cargo', label: 'Cargo', align: 'center' },
+  { key: 'zona', label: 'Zona', align: 'center' },
+  { key: 'meta', label: 'Meta / Cob.', align: 'center' },
+  { key: 'real', label: 'Realizadas', align: 'center' },
+  { key: 'pct', label: '% Cumpl.', align: 'center', isPct: true }
+]
+
+const tdBlockDrillColumns: DrillDownColumn[] = [
   { key: 'semana', label: 'Bloque' },
   { key: 'meta', label: 'Meta / Cob.', align: 'center' },
   { key: 'real', label: 'Realizadas', align: 'center' },
   { key: 'pct', label: '% Cumpl.', align: 'center', isPct: true }
 ]
 
+const mapGestorListForDrill = (list: GestorAuditRow[], key: TdWeekKey) => {
+  return [...list]
+    .sort((a, b) => getTdGestorPct(b, key) - getTdGestorPct(a, key))
+    .map(g => ({
+      nombre: g.nombreCompleto,
+      cargo: g.cargo,
+      zona: g.zona,
+      meta: key === 'mensual' ? g.totalCob : g[key].cob,
+      real: key === 'mensual' ? g.totalReal : g[key].real,
+      pct: getTdGestorPct(g, key)
+    }))
+}
+
 const openGestorDrillDown = (g: GestorAuditRow) => {
+  gestorDrillColumns.value = tdBlockDrillColumns
   gestorDrill.title = `${g.nombreCompleto} (${g.zona} — ${g.cargo})`
   gestorDrill.avgPct = g.cumplimientoMensual
   gestorDrill.rows = [
@@ -2540,6 +2478,25 @@ const openGestorDrillDown = (g: GestorAuditRow) => {
     { semana: 'Semana 5', meta: g.sem5.cob, real: g.sem5.real, pct: g.sem5.pct },
     { semana: 'TOTAL MENSUAL', meta: g.totalCob, real: g.totalReal, pct: g.cumplimientoMensual }
   ]
+  gestorDrill.show = true
+}
+
+const openZoneTdDrillDown = (group: TdGestorGroup, key: TdWeekKey) => {
+  const label = tdWeekCols.find(c => c.key === key)?.label || key
+  gestorDrillColumns.value = tdPeopleDrillColumns
+  gestorDrill.title = `Zona ${group.zona} — ${label} (${group.gestores.length} colaboradores)`
+  gestorDrill.avgPct = getTdGroupPct(group, key)
+  gestorDrill.rows = mapGestorListForDrill(group.gestores, key)
+  gestorDrill.show = true
+}
+
+const openAllTdDrillDown = (key: TdWeekKey) => {
+  const label = tdWeekCols.find(c => c.key === key)?.label || key
+  const all = tdTable.value.groups.flatMap(g => g.gestores)
+  gestorDrillColumns.value = tdPeopleDrillColumns
+  gestorDrill.title = `Consolidado Nacional — ${label} (${all.length} colaboradores)`
+  gestorDrill.avgPct = getTdGrandPct(key)
+  gestorDrill.rows = mapGestorListForDrill(all, key)
   gestorDrill.show = true
 }
 const gestoresInlineEdit = ref(false)
