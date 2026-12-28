@@ -721,11 +721,10 @@ const filters = reactive({
 
 const isDayNight = (turn: GeoDayTurn | undefined): boolean => {
   if (!turn || turn.status !== 'asignado') return false
-  return turn.isNight ?? isNightShift(turn.horarioRaw || turn.horarioClean)
+  return isNightShift(turn.horarioRaw || turn.horarioClean)
 }
 
 const isRowNight = (r: AsignacionRow): boolean => {
-  if (typeof r.hasNightShift === 'boolean') return r.hasNightShift
   return weekDates.value.some((wd) => isDayNight(r.days[wd.isoDate]))
 }
 
