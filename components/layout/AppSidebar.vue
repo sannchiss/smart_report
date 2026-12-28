@@ -160,7 +160,9 @@ import {
   Database,
   History,
   PanelLeftClose,
-  PanelLeftOpen, AlertTriangle
+  PanelLeftOpen,
+  AlertTriangle,
+  CalendarCheck
 } from 'lucide-vue-next'
 import ThemeToggle from '~/components/ui/ThemeToggle.vue'
 
@@ -190,6 +192,14 @@ const reportLinks = [
     iconColor: 'text-brand-500',
     badge: 'OSA 94%',
     badgeClass: 'bg-brand-500/10 text-brand-600 dark:text-brand-400'
+  },
+  {
+    to: '/reports/asignacion-salas',
+    label: 'Asignación Salas',
+    icon: CalendarCheck,
+    iconColor: 'text-emerald-500',
+    badge: 'Nuevo',
+    badgeClass: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
   },
   {
     to: '/reports/smu',

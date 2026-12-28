@@ -97,3 +97,21 @@ ALTER TABLE teamcore_daily_reports
 
 CREATE INDEX IF NOT EXISTS idx_daily_reports_date
   ON teamcore_daily_reports (report_date DESC);
+
+-- 5. Módulo Asignación Salas (Dotación Vigente × GeoVictoria, 1 corte por semana Lunes-Domingo)
+CREATE TABLE IF NOT EXISTS asignacion_salas_reports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  week_start DATE UNIQUE NOT NULL,
+  week_end DATE NOT NULL,
+  week_label TEXT NOT NULL DEFAULT '',
+  dotacion_file_name TEXT DEFAULT '',
+  geo_file_name TEXT DEFAULT '',
+  summary_json JSONB,
+  supervisor_summary_json JSONB,
+  week_dates_json JSONB,
+  rows_json JSONB,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_asignacion_salas_week
+  ON asignacion_salas_reports (week_start DESC);
