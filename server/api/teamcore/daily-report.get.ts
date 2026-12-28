@@ -1,5 +1,4 @@
 import { defineEventHandler, getQuery } from 'h3'
-import { getDb } from '~/server/utils/db'
 import { getSupabaseAdmin } from '~/server/utils/supabase'
 
 const SETTINGS_PREFIX = 'teamcore_daily_report_'
@@ -45,6 +44,10 @@ export default defineEventHandler(async (event) => {
             report: data ? mapSupabaseRow(data) : null
           }
         }
+        console.warn('Error Supabase daily-report detail:', error.message)
+        if (process.env.NETLIFY) {
+          return { success: false, source: 'supabase', error: error.message, report: null }
+        }
       } else {
         const { data, error } = await supabase
           .from('teamcore_daily_reports')
@@ -70,14 +73,32 @@ export default defineEventHandler(async (event) => {
             }))
           }
         }
+        if (error) {
+          console.warn('Error Supabase daily-report list:', error.message)
+          if (process.env.NETLIFY) {
+            return { success: false, source: 'supabase', error: error.message, dates: [] }
+          }
+        }
       }
-    } catch (err) {
-      console.warn('Supabase daily-report fallback a SQLite:', err)
+    } catch (err: any) {
+      console.warn('Supabase daily-report fallback:', err)
+      if (process.env.NETLIFY) {
+        return { success: false, source: 'supabase', error: err?.message || 'Error Supabase', report: null, dates: [] }
+      }
+    }
+  } else if (process.env.NETLIFY) {
+    return {
+      success: false,
+      source: 'offline',
+      error: 'Faltan variables SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY en Netlify.',
+      report: null,
+      dates: []
     }
   }
 
-  // 2. Fallback SQLite
+  // 2. Fallback SQLite solo local (lazy import para no romper Netlify Functions)
   try {
+    const { getDb } = await import('~/server/utils/db')
     const db = getDb()
     if (reportDate) {
       const row = db

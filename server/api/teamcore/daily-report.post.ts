@@ -1,5 +1,4 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { getDb } from '~/server/utils/db'
 import { getSupabaseAdmin } from '~/server/utils/supabase'
 
 const SETTINGS_PREFIX = 'teamcore_daily_report_'
@@ -58,120 +57,127 @@ export default defineEventHandler(async (event) => {
     }
 
     const now = new Date().toISOString()
-    const key = `${SETTINGS_PREFIX}${reportDate}`
-    const db = getDb()
+    const rows = body?.rows ?? null
+    const summary = enrichSummary(body?.summary, rows)
+    const fileName = String(body?.fileName || '').trim()
+    const periodLabel = String(body?.periodLabel || '').trim()
+    const td = body?.td ?? null
+    const hasMatrix = body?.matrixJson !== undefined
 
-    // Leer registro existente local para hacer merge parcial sin pisar el otro bloque
-    const existingRow = db
-      .prepare('SELECT value FROM app_settings WHERE key = ?')
-      .get(key) as { value: string } | undefined
-
-    let current: Record<string, any> = {
-      reportDate,
-      periodLabel: String(body?.periodLabel || '').trim(),
-      gestoresLoadedAt: null,
-      gestoresFileName: '',
-      gestoresSummary: null,
-      gestoresTd: null,
-      gestoresRows: null,
-      mercaderistasLoadedAt: null,
-      mercaderistasFileName: '',
-      mercaderistasSummary: null,
-      mercaderistasTd: null,
-      mercaderistasRows: null
-    }
-
-    if (existingRow?.value) {
-      try {
-        current = { ...current, ...JSON.parse(existingRow.value) }
-      } catch {}
-    }
-
-    if (body?.periodLabel) current.periodLabel = String(body.periodLabel).trim()
-
-    if (moduleType === 'gestores') {
-      current.gestoresLoadedAt = now
-      current.gestoresFileName = String(body?.fileName || current.gestoresFileName || '').trim()
-      current.gestoresRows = body?.rows ?? null
-      current.gestoresSummary = enrichSummary(body?.summary, current.gestoresRows)
-      current.gestoresTd = body?.td ?? null
-      if (body?.matrixJson !== undefined) {
-        current.gestoresMatrixJson = body.matrixJson
-      }
-    } else {
-      current.mercaderistasLoadedAt = now
-      current.mercaderistasFileName = String(body?.fileName || current.mercaderistasFileName || '').trim()
-      current.mercaderistasRows = body?.rows ?? null
-      current.mercaderistasSummary = enrichSummary(body?.summary, current.mercaderistasRows)
-      current.mercaderistasTd = body?.td ?? null
-      if (body?.matrixJson !== undefined) {
-        current.mercaderistasMatrixJson = body.matrixJson
-      }
-    }
-
-    current.status = computeStatus(!!current.gestoresLoadedAt, !!current.mercaderistasLoadedAt)
-    current.updatedAt = now
-
-    // 1. Guardar espejo SQLite
-    db.prepare(`
-      INSERT INTO app_settings (key, value, updated_at)
-      VALUES (?, ?, ?)
-      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-    `).run(key, JSON.stringify(current), now)
-
-    // 2. Sincronizar solo el bloque modificado en Supabase (merge real)
+    // 1. Guardar en Supabase (prioritario, funciona tanto en local como en Netlify Functions)
     let syncedSupabase = false
+    let finalStatus = computeStatus(moduleType === 'gestores', moduleType === 'mercaderistas')
     const supabase = getSupabaseAdmin()
+
     if (supabase) {
-      try {
-        const { data: remote } = await supabase
-          .from('teamcore_daily_reports')
-          .select('gestores_loaded_at, mercaderistas_loaded_at')
-          .eq('report_date', reportDate)
-          .maybeSingle()
+      const { data: remote } = await supabase
+        .from('teamcore_daily_reports')
+        .select('gestores_loaded_at, mercaderistas_loaded_at, period_label, gestores_file_name, mercaderistas_file_name')
+        .eq('report_date', reportDate)
+        .maybeSingle()
 
-        const hasG = moduleType === 'gestores' || !!remote?.gestores_loaded_at
-        const hasM = moduleType === 'mercaderistas' || !!remote?.mercaderistas_loaded_at
+      const hasG = moduleType === 'gestores' || !!remote?.gestores_loaded_at
+      const hasM = moduleType === 'mercaderistas' || !!remote?.mercaderistas_loaded_at
+      finalStatus = computeStatus(hasG, hasM)
 
-        const patch: Record<string, any> = {
-          report_date: reportDate,
-          period_label: current.periodLabel,
-          status: computeStatus(hasG, hasM),
-          updated_at: now
+      const patch: Record<string, any> = {
+        report_date: reportDate,
+        period_label: periodLabel || remote?.period_label || '',
+        status: finalStatus,
+        updated_at: now
+      }
+
+      if (moduleType === 'gestores') {
+        patch.gestores_loaded_at = now
+        patch.gestores_file_name = fileName || remote?.gestores_file_name || ''
+        patch.gestores_summary = summary
+        patch.gestores_td = td
+        patch.gestores_rows = rows
+        if (hasMatrix) patch.gestores_matrix_json = body.matrixJson
+      } else {
+        patch.mercaderistas_loaded_at = now
+        patch.mercaderistas_file_name = fileName || remote?.mercaderistas_file_name || ''
+        patch.mercaderistas_summary = summary
+        patch.mercaderistas_td = td
+        patch.mercaderistas_rows = rows
+        if (hasMatrix) patch.mercaderistas_matrix_json = body.matrixJson
+      }
+
+      const { error } = await supabase
+        .from('teamcore_daily_reports')
+        .upsert([patch], { onConflict: 'report_date' })
+
+      if (!error) {
+        syncedSupabase = true
+      } else {
+        console.warn('Error upsert teamcore_daily_reports en Supabase:', error.message)
+        if (process.env.NETLIFY) {
+          throw createError({ statusCode: 500, statusMessage: `Error Supabase: ${error.message}` })
         }
+      }
+    } else if (process.env.NETLIFY) {
+      throw createError({
+        statusCode: 503,
+        statusMessage: 'Faltan variables SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY en Netlify.'
+      })
+    }
+
+    // 2. Espejo SQLite solo fuera de Netlify (lazy import)
+    if (!process.env.NETLIFY) {
+      try {
+        const { getDb } = await import('~/server/utils/db')
+        const db = getDb()
+        const key = `${SETTINGS_PREFIX}${reportDate}`
+        const existingRow = db
+          .prepare('SELECT value FROM app_settings WHERE key = ?')
+          .get(key) as { value: string } | undefined
+
+        let current: Record<string, any> = {
+          reportDate,
+          periodLabel,
+          gestoresLoadedAt: null,
+          gestoresFileName: '',
+          gestoresSummary: null,
+          gestoresTd: null,
+          gestoresRows: null,
+          mercaderistasLoadedAt: null,
+          mercaderistasFileName: '',
+          mercaderistasSummary: null,
+          mercaderistasTd: null,
+          mercaderistasRows: null
+        }
+        if (existingRow?.value) {
+          try { current = { ...current, ...JSON.parse(existingRow.value) } } catch {}
+        }
+        if (periodLabel) current.periodLabel = periodLabel
 
         if (moduleType === 'gestores') {
-          patch.gestores_loaded_at = now
-          patch.gestores_file_name = current.gestoresFileName
-          patch.gestores_summary = current.gestoresSummary
-          patch.gestores_td = current.gestoresTd
-          patch.gestores_rows = current.gestoresRows
-          if (body?.matrixJson !== undefined) {
-            patch.gestores_matrix_json = current.gestoresMatrixJson
-          }
+          current.gestoresLoadedAt = now
+          current.gestoresFileName = fileName || current.gestoresFileName || ''
+          current.gestoresSummary = summary
+          current.gestoresTd = td
+          current.gestoresRows = rows
+          if (hasMatrix) current.gestoresMatrixJson = body.matrixJson
         } else {
-          patch.mercaderistas_loaded_at = now
-          patch.mercaderistas_file_name = current.mercaderistasFileName
-          patch.mercaderistas_summary = current.mercaderistasSummary
-          patch.mercaderistas_td = current.mercaderistasTd
-          patch.mercaderistas_rows = current.mercaderistasRows
-          if (body?.matrixJson !== undefined) {
-            patch.mercaderistas_matrix_json = current.mercaderistasMatrixJson
-          }
+          current.mercaderistasLoadedAt = now
+          current.mercaderistasFileName = fileName || current.mercaderistasFileName || ''
+          current.mercaderistasSummary = summary
+          current.mercaderistasTd = td
+          current.mercaderistasRows = rows
+          if (hasMatrix) current.mercaderistasMatrixJson = body.matrixJson
         }
 
-        const { error } = await supabase
-          .from('teamcore_daily_reports')
-          .upsert([patch], { onConflict: 'report_date' })
+        current.status = computeStatus(!!current.gestoresLoadedAt, !!current.mercaderistasLoadedAt)
+        current.updatedAt = now
+        if (!syncedSupabase) finalStatus = current.status
 
-        if (!error) {
-          current.status = patch.status
-          syncedSupabase = true
-        } else {
-          console.warn('Error upsert teamcore_daily_reports en Supabase:', error.message)
-        }
-      } catch (err) {
-        console.warn('Supabase daily-report unavailable, guardado en SQLite:', err)
+        db.prepare(`
+          INSERT INTO app_settings (key, value, updated_at)
+          VALUES (?, ?, ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+        `).run(key, JSON.stringify(current), now)
+      } catch (sqliteErr) {
+        console.warn('No se pudo guardar espejo SQLite:', sqliteErr)
       }
     }
 
@@ -179,7 +185,7 @@ export default defineEventHandler(async (event) => {
       success: true,
       syncedSupabase,
       reportDate,
-      status: current.status,
+      status: finalStatus,
       updatedAt: now
     }
   } catch (err: any) {
