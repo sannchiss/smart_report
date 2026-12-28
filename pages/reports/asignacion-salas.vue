@@ -173,7 +173,7 @@
         </div>
 
         <!-- KPI Cards -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
           <div class="inspira-card p-4">
             <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Total Dotación Vigente</div>
             <div class="text-2xl font-extrabold font-mono text-zinc-900 dark:text-zinc-100 mt-1">
@@ -204,6 +204,24 @@
             </div>
           </div>
 
+          <button
+            type="button"
+            @click="filters.jornada = filters.jornada === 'noche' ? 'all' : 'noche'"
+            class="inspira-card p-4 text-left transition-all cursor-pointer"
+            :class="filters.jornada === 'noche' ? 'border-violet-500 ring-2 ring-violet-500/30 bg-violet-500/10' : 'hover:border-violet-500/50'"
+            title="Clic para filtrar trabajadores con Turno Noche (≥ 21:00)"
+          >
+            <div class="text-[10px] font-bold uppercase tracking-wider text-violet-500 dark:text-violet-400">
+              🌙 Turno Noche (≥ 21:00)
+            </div>
+            <div class="text-2xl font-extrabold font-mono text-violet-600 dark:text-violet-300 mt-1">
+              {{ nightShiftCount.toLocaleString('es-CL') }}
+            </div>
+            <div class="text-[11px] text-zinc-500 mt-0.5">
+              {{ filters.jornada === 'noche' ? 'Filtro activo (clic quitar)' : 'Clic para filtrar' }}
+            </div>
+          </button>
+
           <div class="inspira-card p-4">
             <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">% Cobertura Semanal</div>
             <div class="text-2xl font-extrabold font-mono mt-1" :class="summary.coberturaPct >= 0.85 ? 'text-emerald-600 dark:text-emerald-400' : summary.coberturaPct >= 0.7 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'">
@@ -219,46 +237,86 @@
           </div>
         </div>
 
-        <!-- Filtros rápidos -->
-        <div class="inspira-card p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5 text-xs">
-          <div class="relative xl:col-span-2">
-            <Search class="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              v-model="filters.search"
-              type="text"
-              placeholder="Buscar nombre o RUT..."
-              class="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
-            />
+        <!-- Filtros rápidos + Buscador Instantáneo + Toggle Turno Noche -->
+        <div class="inspira-card p-3.5 space-y-2.5 text-xs">
+          <div class="flex flex-col lg:flex-row lg:items-center gap-2.5">
+            <div class="relative flex-1">
+              <Search class="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                v-model="filters.search"
+                type="text"
+                placeholder="Buscar por Nombre, Apellido o RUT..."
+                class="w-full pl-9 pr-9 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+              />
+              <button
+                v-if="filters.search"
+                type="button"
+                @click="filters.search = ''"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                title="Limpiar búsqueda"
+              >
+                <X class="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                @click="filters.jornada = 'all'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer"
+                :class="filters.jornada === 'all' ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-slate-900 dark:border-zinc-100' : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400'"
+              >
+                Todos
+              </button>
+              <button
+                type="button"
+                @click="filters.jornada = 'noche'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer"
+                :class="filters.jornada === 'noche' ? 'bg-violet-600 text-white border-violet-600 shadow-sm' : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 hover:border-violet-500/60'"
+              >
+                🌙 Turno Noche (≥ 21:00)
+              </button>
+              <button
+                type="button"
+                @click="filters.jornada = 'dia'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer"
+                :class="filters.jornada === 'dia' ? 'bg-amber-500 text-white border-amber-500 shadow-sm' : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 hover:border-amber-500/60'"
+              >
+                ☀️ Turno Día
+              </button>
+            </div>
           </div>
 
-          <select v-model="filters.supervisor" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
-            <option value="">Supervisor: Todos</option>
-            <option v-for="s in supervisorOptions" :key="s" :value="s">{{ s }}</option>
-          </select>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <select v-model="filters.supervisor" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
+              <option value="">Supervisor: Todos</option>
+              <option v-for="s in supervisorOptions" :key="s" :value="s">{{ s }}</option>
+            </select>
 
-          <select v-model="filters.cargo" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
-            <option value="">Cargo: Todos</option>
-            <option v-for="c in cargoOptions" :key="c" :value="c">{{ c }}</option>
-          </select>
+            <select v-model="filters.cargo" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
+              <option value="">Cargo: Todos</option>
+              <option v-for="c in cargoOptions" :key="c" :value="c">{{ c }}</option>
+            </select>
 
-          <select v-model="filters.sala" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
-            <option value="">Sala: Todas</option>
-            <option v-for="sl in salaOptions" :key="sl" :value="sl">{{ sl }}</option>
-          </select>
+            <select v-model="filters.sala" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
+              <option value="">Sala: Todas</option>
+              <option v-for="sl in salaOptions" :key="sl" :value="sl">{{ sl }}</option>
+            </select>
 
-          <select v-model="filters.sindicalizado" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
-            <option value="all">Sindicalizado: Todos</option>
-            <option value="si">Sí</option>
-            <option value="no">No</option>
-          </select>
+            <select v-model="filters.sindicalizado" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
+              <option value="all">Sindicalizado: Todos</option>
+              <option value="si">Sí</option>
+              <option value="no">No</option>
+            </select>
 
-          <select v-model="filters.estado" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
-            <option value="all">Estado: Todos</option>
-            <option value="con_asignacion">Con Asignación</option>
-            <option value="sin_asignacion">Sin Asignación</option>
-            <option value="multi_sala">Multi-sala</option>
-            <option value="permiso">Con Permiso/Vac.</option>
-          </select>
+            <select v-model="filters.estado" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
+              <option value="all">Estado: Todos</option>
+              <option value="con_asignacion">Con Asignación</option>
+              <option value="sin_asignacion">Sin Asignación</option>
+              <option value="multi_sala">Multi-sala</option>
+              <option value="permiso">Con Permiso/Vac.</option>
+            </select>
+          </div>
         </div>
 
         <!-- Tabla Matriz Semanal Horizontal -->
@@ -331,6 +389,13 @@
                       >
                         {{ r.salasUnicas.length }} salas
                       </span>
+                      <span
+                        v-if="isRowNight(r)"
+                        class="px-1.5 py-0.2 rounded bg-violet-600/20 text-violet-700 dark:text-violet-300 font-bold"
+                        title="Tiene al menos un Turno Nocturno (≥ 21:00 hrs)"
+                      >
+                        🌙 Noche
+                      </span>
                     </div>
                   </td>
                   <td class="py-2 px-3 sticky left-[230px] z-10 bg-inherit border-r border-zinc-200 dark:border-zinc-800">
@@ -361,11 +426,19 @@
                   >
                     <div
                       v-if="r.days[wd.isoDate]?.status === 'asignado'"
-                      class="px-1.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-800 dark:text-emerald-200"
+                      class="px-1.5 py-1 rounded-lg border"
+                      :class="isDayNight(r.days[wd.isoDate])
+                        ? 'bg-violet-600/20 dark:bg-violet-950/70 border-violet-500/50 text-violet-900 dark:text-violet-200'
+                        : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-800 dark:text-emerald-200'"
                       :title="`${r.days[wd.isoDate].horarioRaw} | ${r.days[wd.isoDate].sala}${r.days[wd.isoDate].permiso && r.days[wd.isoDate].permiso !== 'Ninguno' ? ' | Permiso: ' + r.days[wd.isoDate].permiso : ''}`"
                     >
-                      <div class="font-mono font-bold text-[10px]">{{ r.days[wd.isoDate].horarioClean }}</div>
-                      <div class="text-[9px] text-emerald-700/80 dark:text-emerald-300/80 truncate max-w-[120px] mx-auto">
+                      <div class="font-mono font-bold text-[10px]">
+                        <span v-if="isDayNight(r.days[wd.isoDate])" class="mr-0.5">🌙</span>{{ r.days[wd.isoDate].horarioClean }}
+                      </div>
+                      <div
+                        class="text-[9px] truncate max-w-[120px] mx-auto"
+                        :class="isDayNight(r.days[wd.isoDate]) ? 'text-violet-800/80 dark:text-violet-300/80' : 'text-emerald-700/80 dark:text-emerald-300/80'"
+                      >
                         {{ r.days[wd.isoDate].sala }}
                       </div>
                     </div>
@@ -591,8 +664,11 @@ import {
   parseAsignacionFile,
   buildAsignacionMatrix,
   exportAsignacionSalasExcel,
+  isNightShift,
+  normalizeSearchText,
   type DotacionParsedData,
   type GeoParsedData,
+  type GeoDayTurn,
   type AsignacionWeekDay,
   type AsignacionRow,
   type AsignacionSummary,
@@ -617,6 +693,7 @@ const summary = reactive<AsignacionSummary>({
   sinAsignacion: 0,
   conPermiso: 0,
   multiSala: 0,
+  turnoNoche: 0,
   coberturaPct: 0
 })
 
@@ -638,8 +715,21 @@ const filters = reactive({
   cargo: '',
   sala: '',
   sindicalizado: 'all' as 'all' | 'si' | 'no',
-  estado: 'all' as 'all' | 'con_asignacion' | 'sin_asignacion' | 'multi_sala' | 'permiso'
+  estado: 'all' as 'all' | 'con_asignacion' | 'sin_asignacion' | 'multi_sala' | 'permiso',
+  jornada: 'all' as 'all' | 'noche' | 'dia'
 })
+
+const isDayNight = (turn: GeoDayTurn | undefined): boolean => {
+  if (!turn || turn.status !== 'asignado') return false
+  return turn.isNight ?? isNightShift(turn.horarioRaw || turn.horarioClean)
+}
+
+const isRowNight = (r: AsignacionRow): boolean => {
+  if (typeof r.hasNightShift === 'boolean') return r.hasNightShift
+  return weekDates.value.some((wd) => isDayNight(r.days[wd.isoDate]))
+}
+
+const nightShiftCount = computed(() => rows.value.filter((r) => isRowNight(r)).length)
 
 const page = ref(1)
 const pageSize = 100
@@ -720,9 +810,14 @@ const salaOptions = computed(() =>
 )
 
 const filteredRows = computed(() => {
-  const q = filters.search.trim().toLowerCase()
+  const qNorm = normalizeSearchText(filters.search)
+  const qRut = qNorm.replace(/[.\-\s]/g, '')
   return rows.value.filter((r) => {
-    if (q && !r.nombre.toLowerCase().includes(q) && !r.rut.toLowerCase().includes(q) && !(r.rutDisplay || '').toLowerCase().includes(q)) return false
+    if (qNorm) {
+      const nameNorm = normalizeSearchText(r.nombre)
+      const rutClean = `${r.rut || ''}${r.rutDisplay || ''}`.toLowerCase().replace(/[.\-\s]/g, '')
+      if (!nameNorm.includes(qNorm) && !(qRut && rutClean.includes(qRut))) return false
+    }
     if (filters.supervisor && r.supervisor !== filters.supervisor) return false
     if (filters.cargo && r.cargo !== filters.cargo) return false
     if (filters.sala && !r.salasUnicas.includes(filters.sala)) return false
@@ -732,6 +827,8 @@ const filteredRows = computed(() => {
     if (filters.estado === 'sin_asignacion' && r.tieneAsignacion) return false
     if (filters.estado === 'multi_sala' && !r.multiSala) return false
     if (filters.estado === 'permiso' && r.diasPermiso === 0) return false
+    if (filters.jornada === 'noche' && !isRowNight(r)) return false
+    if (filters.jornada === 'dia' && (!r.tieneAsignacion || isRowNight(r))) return false
     return true
   })
 })

@@ -24,6 +24,7 @@ export interface GeoDayTurn {
   colacion: string
   permiso: string
   status: 'asignado' | 'libre' | 'permiso' | 'sin_asignar'
+  isNight?: boolean
 }
 
 export interface GeoParsedData {
@@ -55,6 +56,8 @@ export interface AsignacionRow extends AsignacionDotacionWorker {
   diasSinAsignar: number
   tieneAsignacion: boolean
   estadoSemana: 'asignado' | 'parcial' | 'sin_asignar' | 'permiso'
+  hasNightShift: boolean
+  nightDaysCount: number
 }
 
 export interface AsignacionSummary {
@@ -63,6 +66,7 @@ export interface AsignacionSummary {
   sinAsignacion: number
   conPermiso: number
   multiSala: number
+  turnoNoche: number
   coberturaPct: number
 }
 
@@ -156,10 +160,48 @@ export function buildWeekDays(weekStartIso: string): AsignacionWeekDay[] {
   return days
 }
 
+/** Normaliza texto para búsqueda instantánea (sin tildes, minúsculas, sin puntos/guión para RUT) */
+export function normalizeSearchText(raw: string): string {
+  return String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+/**
+ * Detecta si un horario de Columna G corresponde a Turno Nocturno (≥ 21:00 hrs).
+ * Regla: hora inicio >= 21:00, O hora término > 21:00, O cruza medianoche (fin < inicio).
+ */
+export function isNightShift(horarioText: string): boolean {
+  const raw = String(horarioText || '').trim()
+  if (!raw) return false
+  const lower = raw.toLowerCase()
+  if (
+    lower.includes('libre') ||
+    lower.includes('descanso') ||
+    lower.includes('franco') ||
+    lower.includes('vacacion') ||
+    lower.includes('no planificado') ||
+    lower.includes('sin turno')
+  ) {
+    return false
+  }
+  const clean = raw.replace(/\([^)]*\)/g, '')
+  const times = Array.from(clean.matchAll(/(\d{1,2}):(\d{2})/g))
+  if (times.length < 2) return false
+  const startMins = Number(times[0][1]) * 60 + Number(times[0][2])
+  const endMins = Number(times[1][1]) * 60 + Number(times[1][2])
+  if (!Number.isFinite(startMins) || !Number.isFinite(endMins)) return false
+  const NIGHT_THRESHOLD = 21 * 60
+  return startMins >= NIGHT_THRESHOLD || endMins > NIGHT_THRESHOLD || endMins < startMins
+}
+
 function parseHorario(raw: string, permiso: string): {
   horarioClean: string
   colacion: string
   status: GeoDayTurn['status']
+  isNight: boolean
 } {
   const cleanPermiso = (permiso || '').trim()
   const hasRealPermiso = cleanPermiso !== '' && cleanPermiso.toLowerCase() !== 'ninguno'
@@ -170,11 +212,12 @@ function parseHorario(raw: string, permiso: string): {
     return {
       horarioClean: hasRealPermiso ? cleanPermiso : '',
       colacion: '',
-      status: hasRealPermiso ? 'permiso' : 'sin_asignar'
+      status: hasRealPermiso ? 'permiso' : 'sin_asignar',
+      isNight: false
     }
   }
   if (lower.includes('descanso') || lower.includes('libre') || lower.includes('franco')) {
-    return { horarioClean: 'LIBRE', colacion: '', status: 'libre' }
+    return { horarioClean: 'LIBRE', colacion: '', status: 'libre', isNight: false }
   }
 
   // Extraer colación entre paréntesis: "08:00 - 15:00(30 mins)"
@@ -182,7 +225,7 @@ function parseHorario(raw: string, permiso: string): {
   const colacion = colMatch ? colMatch[1].trim() : ''
   const horarioClean = t.replace(/\([^)]*\)/g, '').trim()
 
-  return { horarioClean, colacion, status: 'asignado' }
+  return { horarioClean, colacion, status: 'asignado', isNight: isNightShift(t) }
 }
 
 function formatDateShort(iso: string): string {
@@ -298,7 +341,7 @@ export async function parseAsignacionFile(file: File): Promise<
     const sala = cellToText(row.getCell(4).value)       // D: Grupo
     const permiso = cellToText(row.getCell(6).value)    // F: Permiso
     const horarioRaw = cellToText(row.getCell(7).value) // G: Turno
-    const { horarioClean, colacion, status } = parseHorario(horarioRaw, permiso)
+    const { horarioClean, colacion, status, isNight } = parseHorario(horarioRaw, permiso)
 
     let rutMap = byRut.get(rut)
     if (!rutMap) {
@@ -308,7 +351,7 @@ export async function parseAsignacionFile(file: File): Promise<
     const existing = rutMap.get(isoDate)
     // Priorizar turno asignado sobre no planificado si hay duplicado en el mismo día
     if (!existing || (existing.status === 'sin_asignar' && status !== 'sin_asignar')) {
-      rutMap.set(isoDate, { isoDate, sala, horarioRaw, horarioClean, colacion, permiso, status })
+      rutMap.set(isoDate, { isoDate, sala, horarioRaw, horarioClean, colacion, permiso, status, isNight })
     }
 
     const wk = getMondayIso(isoDate)
@@ -356,6 +399,7 @@ export function buildAsignacionMatrix(
   let sinAsignacion = 0
   let conPermiso = 0
   let multiSala = 0
+  let turnoNoche = 0
   const supMap = new Map<string, SupervisorSummaryRow>()
 
   for (const w of dotacion) {
@@ -366,13 +410,16 @@ export function buildAsignacionMatrix(
     let diasLibre = 0
     let diasPermiso = 0
     let diasSinAsignar = 0
+    let nightDaysCount = 0
 
     for (const wd of weekDates) {
       const found = rutMap?.get(wd.isoDate)
       if (found) {
-        days[wd.isoDate] = found
+        const isNight = found.status === 'asignado' && (found.isNight ?? isNightShift(found.horarioRaw || found.horarioClean))
+        days[wd.isoDate] = { ...found, isNight }
         if (found.status === 'asignado') {
           diasAsignados++
+          if (isNight) nightDaysCount++
           if (found.sala) salasSet.add(found.sala)
         } else if (found.status === 'libre') {
           diasLibre++
@@ -389,7 +436,8 @@ export function buildAsignacionMatrix(
           horarioClean: '',
           colacion: '',
           permiso: '',
-          status: 'sin_asignar'
+          status: 'sin_asignar',
+          isNight: false
         }
         diasSinAsignar++
       }
@@ -398,6 +446,7 @@ export function buildAsignacionMatrix(
     const salasUnicas = Array.from(salasSet)
     const isMulti = salasUnicas.length > 1
     const tieneAsignacion = diasAsignados > 0
+    const hasNightShift = nightDaysCount > 0
     const estadoSemana: AsignacionRow['estadoSemana'] =
       diasAsignados > 0
         ? diasSinAsignar === 0
@@ -411,6 +460,7 @@ export function buildAsignacionMatrix(
     else sinAsignacion++
     if (diasPermiso > 0) conPermiso++
     if (isMulti) multiSala++
+    if (hasNightShift) turnoNoche++
 
     const supKey = w.supervisor || 'SIN SUPERVISOR'
     let sup = supMap.get(supKey)
@@ -442,7 +492,9 @@ export function buildAsignacionMatrix(
       diasPermiso,
       diasSinAsignar,
       tieneAsignacion,
-      estadoSemana
+      estadoSemana,
+      hasNightShift,
+      nightDaysCount
     })
   }
 
@@ -459,7 +511,7 @@ export function buildAsignacionMatrix(
   return {
     weekDates,
     rows,
-    summary: { totalDotacion, conAsignacion, sinAsignacion, conPermiso, multiSala, coberturaPct },
+    summary: { totalDotacion, conAsignacion, sinAsignacion, conPermiso, multiSala, turnoNoche, coberturaPct },
     supervisorSummary
   }
 }
@@ -490,6 +542,7 @@ export async function exportAsignacionSalasExcel(
     'Sindicato',
     'Salas Semana',
     'Estado Semana',
+    'Turno Nocturno',
     ...weekDates.map((d) => d.label)
   ]
   const hRow = ws1.addRow(baseHeaders)
@@ -504,7 +557,7 @@ export async function exportAsignacionSalasExcel(
       if (!t || t.status === 'sin_asignar') return 'Sin asignar'
       if (t.status === 'libre') return 'LIBRE'
       if (t.status === 'permiso') return `PERMISO: ${t.permiso}`
-      return `${t.horarioClean}${t.sala ? `\n${t.sala}` : ''}`
+      return `${t.isNight ? '🌙 ' : ''}${t.horarioClean}${t.sala ? `\n${t.sala}` : ''}`
     })
     const exRow = ws1.addRow([
       r.rutDisplay || r.rut,
@@ -521,13 +574,21 @@ export async function exportAsignacionSalasExcel(
       r.sindicatoNombre,
       r.salasUnicas.join(' | '),
       r.tieneAsignacion ? (r.multiSala ? 'Asignado (Multi-sala)' : 'Asignado') : r.estadoSemana === 'permiso' ? 'Con Permiso' : 'Sin asignar',
+      r.hasNightShift ? 'Sí' : 'No',
       ...dayCells
     ])
     exRow.alignment = { vertical: 'middle', wrapText: true }
-    // Color suave para celdas Sin asignar / LIBRE
+    if (r.hasNightShift) {
+      const nc = exRow.getCell(15)
+      nc.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE9FE' } }
+      nc.font = { color: { argb: 'FF5B21B6' }, bold: true }
+      nc.alignment = { vertical: 'middle', horizontal: 'center' }
+    }
+    // Color suave para celdas Sin asignar / LIBRE / Nocturno
     weekDates.forEach((d, idx) => {
-      const cell = exRow.getCell(15 + idx)
-      const st = r.days[d.isoDate]?.status
+      const cell = exRow.getCell(16 + idx)
+      const turn = r.days[d.isoDate]
+      const st = turn?.status
       if (st === 'sin_asignar') {
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } }
         cell.font = { color: { argb: 'FFB91C1C' }, size: 9 }
@@ -537,6 +598,9 @@ export async function exportAsignacionSalasExcel(
       } else if (st === 'permiso') {
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } }
         cell.font = { color: { argb: 'FF0369A1' }, size: 9 }
+      } else if (turn?.isNight) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE9FE' } }
+        cell.font = { color: { argb: 'FF5B21B6' }, size: 9, bold: true }
       } else {
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } }
         cell.font = { color: { argb: 'FF166534' }, size: 9 }
@@ -544,7 +608,7 @@ export async function exportAsignacionSalasExcel(
     })
   }
 
-  ws1.columns = baseHeaders.map((h, i) => ({ width: i === 1 || i === 3 ? 30 : i >= 14 ? 22 : i === 12 ? 32 : 16 }))
+  ws1.columns = baseHeaders.map((h, i) => ({ width: i === 1 || i === 3 ? 30 : i >= 15 ? 22 : i === 12 ? 32 : 16 }))
   ws1.views = [{ state: 'frozen', xSplit: 2, ySplit: 1 }]
 
   // Hoja 2: Resumen por Supervisor
@@ -586,6 +650,57 @@ export async function exportAsignacionSalasExcel(
     { width: 12 },
     { width: 14 }
   ]
+
+  // Hoja 3: Turnos Nocturnos (≥ 21:00 hrs)
+  const ws3 = wb.addWorksheet('Turnos Nocturnos')
+  const nightHeaders = [
+    'RUT',
+    'Trabajador',
+    'Cargo',
+    'Supervisor',
+    'Sucursal',
+    'Día',
+    'Horario Nocturno',
+    'Sala / Local'
+  ]
+  const nh = ws3.addRow(nightHeaders)
+  nh.font = { bold: true, color: { argb: 'FFFFFFFF' } }
+  nh.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4C1D95' } }
+  nh.alignment = { vertical: 'middle', horizontal: 'center' }
+  nh.height = 24
+
+  for (const r of rows) {
+    if (!r.hasNightShift) continue
+    for (const wd of weekDates) {
+      const turn = r.days[wd.isoDate]
+      if (turn?.status === 'asignado' && (turn.isNight ?? isNightShift(turn.horarioRaw || turn.horarioClean))) {
+        const nr = ws3.addRow([
+          r.rutDisplay || r.rut,
+          r.nombre,
+          r.cargo,
+          r.supervisor,
+          r.sucursal,
+          wd.label,
+          turn.horarioClean || turn.horarioRaw,
+          turn.sala
+        ])
+        nr.getCell(7).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE9FE' } }
+        nr.getCell(7).font = { color: { argb: 'FF5B21B6' }, bold: true }
+        nr.getCell(7).alignment = { horizontal: 'center' }
+      }
+    }
+  }
+  ws3.columns = [
+    { width: 16 },
+    { width: 32 },
+    { width: 24 },
+    { width: 30 },
+    { width: 18 },
+    { width: 12 },
+    { width: 20 },
+    { width: 34 }
+  ]
+  ws3.views = [{ state: 'frozen', ySplit: 1 }]
 
   const buf = await wb.xlsx.writeBuffer()
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
