@@ -1,14 +1,14 @@
 <template>
   <div class="space-y-5 animate-fade-in relative min-h-[85vh]">
     <ReportHeader
-      title="Asignación de Salas — Planificación Semanal"
-      description="Cruza la Dotación Vigente contra Asistencia / Planificación GeoVictoria usando el RUT normalizado para auditar cobertura semanal (Lunes a Domingo), detectar brechas, permisos y trabajadores multi-sala."
+      title="Asignación de Salas — Consolidado Multi-Semana"
+      description="Agrupa y proyecta la totalidad de fechas y semanas calendario (Lunes a Domingo) contenidas en GeoVictoria, cruzadas contra toda la Dotación Vigente por RUT normalizado."
       category="Dotación & Cobertura en Sala"
-      badge="RUT Match + GeoVictoria"
+      badge="Multi-Semana + Auditoría"
       @refresh="resetData"
     />
 
-    <!-- Barra de vistas -->
+    <!-- Barra de vistas principales -->
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
         <button
@@ -17,7 +17,7 @@
           class="px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer"
           :class="activeTab === 'matriz' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 hover:border-emerald-500/60'"
         >
-          Carga y Matriz Semanal
+          Carga y Matriz ({{ weeks.length }} sem.)
         </button>
         <button
           type="button"
@@ -72,9 +72,9 @@
       </button>
     </div>
 
-    <!-- TAB 1: CARGA Y MATRIZ SEMANAL -->
+    <!-- TAB 1: CARGA Y MATRIZ MULTI-SEMANA -->
     <div v-if="activeTab === 'matriz'" class="space-y-4">
-      <!-- Zona Dual de Carga Drag & Drop (agnóstica al nombre del archivo) -->
+      <!-- Zona Dual Drag & Drop -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div
           class="inspira-card p-4 border-2 border-dashed transition-all cursor-pointer"
@@ -97,7 +97,7 @@
                 </span>
               </div>
               <p class="text-[11px] text-zinc-500 mt-0.5 truncate">
-                {{ dotacionData ? dotacionData.fileName : 'Arrastra aquí o haz clic. Detectado por columnas internas (RUT, Inicio Contrato, Supervisor).' }}
+                {{ dotacionData ? dotacionData.fileName : 'Detectado por columnas internas (RUT, Inicio Contrato, Supervisor).' }}
               </p>
             </div>
           </div>
@@ -120,61 +120,23 @@
               <div class="flex items-center justify-between gap-2">
                 <h3 class="text-xs font-extrabold text-zinc-900 dark:text-zinc-100">2. Asistencia / Planificación GeoVictoria (.xlsx)</h3>
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" :class="geoData ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500'">
-                  {{ geoData ? `${geoData.totalRows.toLocaleString('es-CL')} turnos` : 'Pendiente' }}
+                  {{ geoData ? `${geoData.totalRows.toLocaleString('es-CL')} turnos · ${geoData.weeks.length} sem.` : 'Pendiente' }}
                 </span>
               </div>
               <p class="text-[11px] text-zinc-500 mt-0.5 truncate">
-                {{ geoData ? geoData.fileName : 'Arrastra aquí o haz clic. Detectado por columnas internas (Identificador, Grupo, Fecha, Turno).' }}
+                {{ geoData ? `${geoData.fileName} (${periodLabel})` : 'Detectado por columnas internas (Identificador, Grupo, Fecha, Turno).' }}
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Indicador de procesamiento -->
       <div v-if="isParsing" class="inspira-card p-6 text-center text-xs text-zinc-500">
         <Loader2 class="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-500" />
-        <span>Procesando archivo Excel (soportando 40.000+ filas de GeoVictoria)...</span>
+        <span>Barriendo todas las semanas y fechas de GeoVictoria (40.000+ filas)...</span>
       </div>
 
-      <!-- Selector de semana + KPIs -->
       <template v-if="rows.length > 0">
-        <div class="inspira-card p-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-2 text-xs">
-            <span class="font-bold text-zinc-500">Semana evaluada (Lunes a Domingo):</span>
-            <select
-              v-if="availableWeeks.length > 0"
-              v-model="selectedWeekStart"
-              class="px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono font-bold text-xs"
-            >
-              <option v-for="w in availableWeeks" :key="w.weekStart" :value="w.weekStart">
-                {{ w.label }} ({{ w.activeShiftCount.toLocaleString('es-CL') }} turnos)
-              </option>
-            </select>
-            <span v-else class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-mono font-bold">
-              {{ currentWeekLabel }}
-            </span>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-              ● Con turno
-            </span>
-            <span class="px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-600 dark:text-violet-300">
-              🌙 Noche (≥21:00)
-            </span>
-            <span class="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-              ● Libre / No Planif.
-            </span>
-            <span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">
-              ● Permiso / Vac.
-            </span>
-            <span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400">
-              ● Sin asignar
-            </span>
-          </div>
-        </div>
-
         <!-- KPI Cards -->
         <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
           <div class="inspira-card p-4">
@@ -183,27 +145,27 @@
               {{ summary.totalDotacion.toLocaleString('es-CL') }}
             </div>
             <div class="text-[11px] text-zinc-500 mt-0.5">
-              {{ summary.multiSala }} cubren multi-sala
+              {{ periodLabel }}
             </div>
           </div>
 
           <div class="inspira-card p-4">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Con Sala Asignada</div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Con Asignación (Mes)</div>
             <div class="text-2xl font-extrabold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
               {{ summary.conAsignacion.toLocaleString('es-CL') }}
             </div>
             <div class="text-[11px] text-zinc-500 mt-0.5">
-              {{ summary.conPermiso }} registran permiso/vacaciones
+              {{ summary.multiSala }} multi-sala · {{ summary.conPermiso }} c/permiso
             </div>
           </div>
 
           <div class="inspira-card p-4">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Sin Asignación (Brecha)</div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Sin Asignación (Mes)</div>
             <div class="text-2xl font-extrabold font-mono text-rose-600 dark:text-rose-400 mt-1">
               {{ summary.sinAsignacion.toLocaleString('es-CL') }}
             </div>
             <div class="text-[11px] text-zinc-500 mt-0.5">
-              Sin turnos planificados en la semana
+              0 turnos en todo el período
             </div>
           </div>
 
@@ -212,7 +174,7 @@
             @click="filters.jornada = filters.jornada === 'noche' ? 'all' : 'noche'"
             class="inspira-card p-4 text-left transition-all cursor-pointer"
             :class="filters.jornada === 'noche' ? 'border-violet-500 ring-2 ring-violet-500/30 bg-violet-500/10' : 'hover:border-violet-500/50'"
-            title="Clic para filtrar trabajadores con Turno Noche (≥ 21:00)"
+            title="Clic para filtrar trabajadores con Turno Noche (inicio ≥ 21:00 o < 05:00)"
           >
             <div class="text-[10px] font-bold uppercase tracking-wider text-violet-500 dark:text-violet-400">
               🌙 Turno Noche (≥ 21:00)
@@ -226,7 +188,7 @@
           </button>
 
           <div class="inspira-card p-4">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">% Cobertura Semanal</div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">% Cobertura Período</div>
             <div class="text-2xl font-extrabold font-mono mt-1" :class="summary.coberturaPct >= 0.85 ? 'text-emerald-600 dark:text-emerald-400' : summary.coberturaPct >= 0.7 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'">
               {{ (summary.coberturaPct * 100).toFixed(1) }}%
             </div>
@@ -240,7 +202,40 @@
           </div>
         </div>
 
-        <!-- Filtros rápidos + Buscador Instantáneo + Toggle Turno Noche -->
+        <!-- Tabs rápidos de Semana + Leyenda -->
+        <div class="inspira-card p-3 space-y-2.5">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              @click="selectedWeekKey = 'all'"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer"
+              :class="selectedWeekKey === 'all' ? 'bg-slate-900 dark:bg-emerald-600 text-white border-slate-900 dark:border-emerald-600 shadow-sm' : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 hover:border-emerald-500/50'"
+            >
+              Todas las Semanas (Mes Completo) · {{ summary.conAsignacion }}
+            </button>
+            <button
+              v-for="(wk, wi) in weeks"
+              :key="wk.key"
+              type="button"
+              @click="selectedWeekKey = wk.key"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer"
+              :class="selectedWeekKey === wk.key ? weekTabActiveClass(wi) : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400'"
+            >
+              {{ wk.name }} ({{ wk.shortRange }}) · {{ wk.assignedWorkersCount }}
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">● Turno día</span>
+            <span class="px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-600 dark:text-violet-300">🌙 Noche (inicio ≥21:00 o &lt;05:00)</span>
+            <span class="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300">● Libre / No Planif.</span>
+            <span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">● Permiso / Vac.</span>
+            <span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400">● Sin registro</span>
+            <span class="px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800/60 text-zinc-400">— Fuera del rango archivo</span>
+          </div>
+        </div>
+
+        <!-- Buscador Instantáneo + Toggle Turno Noche + Filtros -->
         <div class="inspira-card p-3.5 space-y-2.5 text-xs">
           <div class="flex flex-col lg:flex-row lg:items-center gap-2.5">
             <div class="relative flex-1">
@@ -256,7 +251,6 @@
                 type="button"
                 @click="filters.search = ''"
                 class="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
-                title="Limpiar búsqueda"
               >
                 <X class="w-3.5 h-3.5" />
               </button>
@@ -267,7 +261,7 @@
                 type="button"
                 @click="filters.jornada = 'all'"
                 class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer"
-                :class="filters.jornada === 'all' ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-slate-900 dark:border-zinc-100' : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400'"
+                :class="filters.jornada === 'all' ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-slate-900 dark:border-zinc-100' : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700'"
               >
                 Todos
               </button>
@@ -295,23 +289,19 @@
               <option value="">Supervisor: Todos</option>
               <option v-for="s in supervisorOptions" :key="s" :value="s">{{ s }}</option>
             </select>
-
             <select v-model="filters.cargo" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
               <option value="">Cargo: Todos</option>
               <option v-for="c in cargoOptions" :key="c" :value="c">{{ c }}</option>
             </select>
-
             <select v-model="filters.sala" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
               <option value="">Sala: Todas</option>
               <option v-for="sl in salaOptions" :key="sl" :value="sl">{{ sl }}</option>
             </select>
-
             <select v-model="filters.sindicalizado" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
               <option value="all">Sindicalizado: Todos</option>
               <option value="si">Sí</option>
               <option value="no">No</option>
             </select>
-
             <select v-model="filters.estado" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950">
               <option value="all">Estado: Todos</option>
               <option value="con_asignacion">Con Asignación</option>
@@ -322,11 +312,11 @@
           </div>
         </div>
 
-        <!-- Tabla Matriz Semanal Horizontal -->
+        <!-- Tabla Matriz Multi-Semana con Cabeceras Agrupadas -->
         <div class="inspira-card overflow-hidden">
           <div class="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span class="font-semibold text-zinc-600 dark:text-zinc-300">
-              Mostrando <strong class="font-mono">{{ paginatedRows.length }}</strong> de <strong class="font-mono">{{ filteredRows.length }}</strong> trabajadores (clic en una fila para ver detalle)
+              Mostrando <strong class="font-mono">{{ paginatedRows.length }}</strong> de <strong class="font-mono">{{ filteredRows.length }}</strong> trabajadores (clic en una fila para ver detalle completo)
             </span>
             <div class="flex items-center gap-2 font-mono">
               <button
@@ -351,30 +341,52 @@
 
           <div class="overflow-x-auto max-h-[65vh]">
             <table class="w-full text-[11px] border-collapse">
-              <thead class="sticky top-0 z-30 bg-slate-900 text-white">
+              <thead class="sticky top-0 z-30 text-white">
+                <!-- Fila 1: Encabezados agrupados por Semana -->
                 <tr>
-                  <th class="py-2.5 px-3 text-left sticky left-0 z-40 bg-slate-900 min-w-[230px] border-r border-slate-700">
-                    Trabajador / RUT
-                  </th>
-                  <th class="py-2.5 px-3 text-left sticky left-[230px] z-40 bg-slate-900 min-w-[200px] border-r border-slate-700">
-                    Supervisor / Cargo
-                  </th>
-                  <th class="py-2.5 px-2.5 text-center min-w-[130px] border-r border-slate-700">
-                    Contrato (Inicio / Fin)
-                  </th>
-                  <th class="py-2.5 px-2 text-center min-w-[85px] border-r border-slate-700">
-                    Sindicalizado
-                  </th>
-                  <th class="py-2.5 px-2 text-center min-w-[78px] border-r border-slate-700">
-                    Días Plan.
+                  <th
+                    colspan="4"
+                    class="py-1.5 px-3 text-left sticky left-0 z-40 bg-slate-950 border-r-2 border-slate-600 text-[10px] uppercase tracking-wider"
+                  >
+                    Resumen Trabajador — {{ selectedWeekKey === 'all' ? periodLabel : activeWeeks[0]?.label }}
                   </th>
                   <th
-                    v-for="wd in weekDates"
-                    :key="wd.isoDate"
-                    class="py-2.5 px-2 text-center min-w-[135px] border-r border-slate-700 font-mono"
+                    v-for="(wk, wi) in activeWeeks"
+                    :key="`grp-${wk.key}`"
+                    colspan="7"
+                    class="py-1.5 px-2 text-center border-r-2 border-white/30 text-[10px] font-extrabold uppercase tracking-wider"
+                    :class="weekHeaderBgClass(wi)"
                   >
-                    {{ wd.label }}
+                    {{ wk.label }}
                   </th>
+                </tr>
+                <!-- Fila 2: Columnas fijas + días Lun..Dom -->
+                <tr class="bg-slate-900">
+                  <th class="py-2 px-3 text-left sticky left-0 z-40 bg-slate-900 min-w-[210px] border-r border-slate-700">
+                    Trabajador / RUT
+                  </th>
+                  <th class="py-2 px-3 text-left sticky left-[210px] z-40 bg-slate-900 min-w-[180px] border-r border-slate-700">
+                    Supervisor / Cargo
+                  </th>
+                  <th class="py-2 px-2.5 text-left sticky left-[390px] z-40 bg-slate-900 min-w-[185px] border-r border-slate-700">
+                    Salas del Período
+                  </th>
+                  <th class="py-2 px-2 text-center sticky left-[575px] z-40 bg-slate-900 min-w-[78px] border-r-2 border-slate-600">
+                    Días Plan.
+                  </th>
+                  <template v-for="(wk, wi) in activeWeeks" :key="`sub-${wk.key}`">
+                    <th
+                      v-for="(wd, di) in wk.days"
+                      :key="`${wk.key}-${wd.isoDate}`"
+                      class="py-2 px-1.5 text-center min-w-[125px] font-mono text-[10px]"
+                      :class="[
+                        di === 6 ? 'border-r-2 border-slate-500' : 'border-r border-slate-700',
+                        !wd.inFileRange ? 'opacity-50' : ''
+                      ]"
+                    >
+                      {{ wd.label }}
+                    </th>
+                  </template>
                 </tr>
               </thead>
               <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800 bg-white dark:bg-zinc-900">
@@ -384,107 +396,107 @@
                   @click="selectedWorker = r"
                   class="hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 cursor-pointer transition-colors"
                 >
-                  <td class="py-2 px-3 sticky left-0 z-10 bg-inherit border-r border-zinc-200 dark:border-zinc-800">
-                    <div class="font-bold text-zinc-900 dark:text-zinc-100 leading-tight">{{ r.nombre }}</div>
-                    <div class="flex flex-wrap items-center gap-1.5 mt-0.5 font-mono text-[10px] text-zinc-500">
+                  <td class="py-2 px-3 sticky left-0 z-10 bg-inherit border-r border-zinc-200 dark:border-zinc-800 min-w-[210px]">
+                    <div class="font-bold text-zinc-900 dark:text-zinc-100 leading-tight truncate max-w-[195px]" :title="r.nombre">
+                      {{ r.nombre }}
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1 mt-0.5 font-mono text-[10px] text-zinc-500">
                       <span>{{ r.rutDisplay || r.rut }}</span>
                       <span
                         v-if="r.multiSala"
-                        class="px-1.5 py-0.2 rounded bg-purple-500/15 text-purple-600 dark:text-purple-400 font-bold"
+                        class="px-1 py-0.2 rounded bg-purple-500/15 text-purple-600 dark:text-purple-400 font-bold"
                         :title="r.salasUnicas.join(' | ')"
                       >
-                        {{ r.salasUnicas.length }} salas
+                        {{ r.salasUnicas.length }}s
                       </span>
                       <span
                         v-if="isRowNight(r)"
-                        class="px-1.5 py-0.2 rounded bg-violet-600/20 text-violet-700 dark:text-violet-300 font-bold"
+                        class="px-1 py-0.2 rounded bg-violet-600/20 text-violet-700 dark:text-violet-300 font-bold"
                         title="Tiene al menos un Turno Nocturno (inicio ≥ 21:00 o < 05:00)"
                       >
-                        🌙 Noche
-                      </span>
-                      <span
-                        v-if="!r.tieneAsignacion && r.tieneAsignacionPeriodo"
-                        class="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold"
-                        :title="`Asignado en período: ${(r.salasPeriodo || []).join(' | ')}`"
-                      >
-                        En período
+                        🌙
                       </span>
                     </div>
                   </td>
-                  <td class="py-2 px-3 sticky left-[230px] z-10 bg-inherit border-r border-zinc-200 dark:border-zinc-800">
-                    <div class="font-semibold text-zinc-800 dark:text-zinc-200 truncate max-w-[190px]" :title="r.supervisor">
+                  <td class="py-2 px-3 sticky left-[210px] z-10 bg-inherit border-r border-zinc-200 dark:border-zinc-800 min-w-[180px]">
+                    <div class="font-semibold text-zinc-800 dark:text-zinc-200 truncate max-w-[165px]" :title="r.supervisor">
                       {{ r.supervisor }}
                     </div>
-                    <div class="text-[10px] text-zinc-500 truncate max-w-[190px]" :title="`${r.cargo} · ${r.sucursal}`">
+                    <div class="text-[10px] text-zinc-500 truncate max-w-[165px]" :title="`${r.cargo} · ${r.sucursal}`">
                       {{ r.cargo }}
                     </div>
                   </td>
-                  <td class="py-2 px-2.5 text-center border-r border-zinc-200 dark:border-zinc-800 font-mono text-[10px]">
-                    <div class="text-zinc-700 dark:text-zinc-300">{{ r.inicioContrato || '—' }}</div>
-                    <div class="text-zinc-400">{{ r.finEstimado || r.claseContrato || 'Indefinido' }}</div>
-                  </td>
-                  <td class="py-2 px-2 text-center border-r border-zinc-200 dark:border-zinc-800">
-                    <span
-                      class="px-2 py-0.5 rounded-full text-[10px] font-bold"
-                      :class="r.sindicalizado ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400' : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500'"
-                      :title="r.sindicatoNombre"
-                    >
-                      {{ r.sindicalizado ? 'Sí' : 'No' }}
-                    </span>
-                  </td>
-                  <td class="py-2 px-2 text-center border-r border-zinc-200 dark:border-zinc-800 font-mono font-bold text-[11px]" :class="r.diasAsignados > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400'">
-                    {{ r.diasAsignados }}
+                  <td class="py-2 px-2.5 sticky left-[390px] z-10 bg-inherit border-r border-zinc-200 dark:border-zinc-800 min-w-[185px]">
+                    <div v-if="r.salasUnicas.length > 0" class="text-[10px] text-zinc-700 dark:text-zinc-300 line-clamp-2" :title="r.salasUnicas.join(' | ')">
+                      {{ r.salasUnicas[0] }}<span v-if="r.salasUnicas.length > 1" class="text-purple-600 dark:text-purple-400 font-bold"> +{{ r.salasUnicas.length - 1 }}</span>
+                    </div>
+                    <span v-else class="text-[10px] text-zinc-400">—</span>
                   </td>
                   <td
-                    v-for="wd in weekDates"
-                    :key="`${r.rut}-${wd.isoDate}`"
-                    class="py-1.5 px-1.5 text-center border-r border-zinc-200/60 dark:border-zinc-800/60 align-middle"
+                    class="py-2 px-2 text-center sticky left-[575px] z-10 bg-inherit border-r-2 border-zinc-300 dark:border-zinc-700 font-mono font-extrabold text-xs"
+                    :class="getDisplayedDaysCount(r) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400'"
                   >
-                    <div
-                      v-if="r.days[wd.isoDate]?.status === 'asignado'"
-                      class="px-1.5 py-1 rounded-lg border"
-                      :class="isDayNight(r.days[wd.isoDate])
-                        ? 'bg-violet-600/20 dark:bg-violet-950/70 border-violet-500/50 text-violet-900 dark:text-violet-200'
-                        : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-800 dark:text-emerald-200'"
-                      :title="`${r.days[wd.isoDate].horarioRaw} | ${r.days[wd.isoDate].sala}${r.days[wd.isoDate].permiso && r.days[wd.isoDate].permiso !== 'Ninguno' ? ' | Permiso: ' + r.days[wd.isoDate].permiso : ''}`"
-                    >
-                      <div class="font-mono font-bold text-[10px]">
-                        <span v-if="isDayNight(r.days[wd.isoDate])" class="mr-0.5">🌙</span>{{ r.days[wd.isoDate].horarioClean }}
-                      </div>
-                      <div
-                        class="text-[9px] truncate max-w-[120px] mx-auto"
-                        :class="isDayNight(r.days[wd.isoDate]) ? 'text-violet-800/80 dark:text-violet-300/80' : 'text-emerald-700/80 dark:text-emerald-300/80'"
-                      >
-                        {{ r.days[wd.isoDate].sala }}
-                      </div>
-                    </div>
-                    <span
-                      v-else-if="r.days[wd.isoDate]?.status === 'libre'"
-                      class="inline-block px-2 py-0.5 rounded-md bg-slate-200/90 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[10px]"
-                    >
-                      LIBRE
-                    </span>
-                    <span
-                      v-else-if="r.days[wd.isoDate]?.status === 'no_planificado'"
-                      class="inline-block px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 font-medium text-[10px]"
-                      title="Fila presente en GeoVictoria con Turno = No Planificado"
-                    >
-                      Libre / No Planif.
-                    </span>
-                    <span
-                      v-else-if="r.days[wd.isoDate]?.status === 'permiso'"
-                      class="inline-block px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 font-bold text-[10px] truncate max-w-[120px]"
-                      :title="r.days[wd.isoDate].permiso"
-                    >
-                      {{ r.days[wd.isoDate].permiso }}
-                    </span>
-                    <span
-                      v-else
-                      class="inline-block px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 font-semibold text-[10px]"
-                    >
-                      Sin asignar
-                    </span>
+                    {{ getDisplayedDaysCount(r) }}
                   </td>
+                  <template v-for="wk in activeWeeks" :key="`row-${r.rut}-${wk.key}`">
+                    <td
+                      v-for="(wd, di) in wk.days"
+                      :key="`${r.rut}-${wd.isoDate}`"
+                      class="py-1.5 px-1 text-center align-middle"
+                      :class="di === 6 ? 'border-r-2 border-zinc-300 dark:border-zinc-700' : 'border-r border-zinc-200/60 dark:border-zinc-800/60'"
+                    >
+                      <div
+                        v-if="r.days[wd.isoDate]?.status === 'asignado'"
+                        class="px-1.5 py-1 rounded-lg border"
+                        :class="isDayNight(r.days[wd.isoDate])
+                          ? 'bg-violet-600/20 dark:bg-violet-950/70 border-violet-500/50 text-violet-900 dark:text-violet-200'
+                          : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-800 dark:text-emerald-200'"
+                        :title="`${r.days[wd.isoDate].horarioRaw} | ${r.days[wd.isoDate].sala}${r.days[wd.isoDate].permiso && r.days[wd.isoDate].permiso !== 'Ninguno' ? ' | Permiso: ' + r.days[wd.isoDate].permiso : ''}`"
+                      >
+                        <div class="font-mono font-bold text-[10px]">
+                          <span v-if="isDayNight(r.days[wd.isoDate])" class="mr-0.5">🌙</span>{{ r.days[wd.isoDate].horarioClean }}
+                        </div>
+                        <div
+                          class="text-[9px] truncate max-w-[112px] mx-auto"
+                          :class="isDayNight(r.days[wd.isoDate]) ? 'text-violet-800/80 dark:text-violet-300/80' : 'text-emerald-700/80 dark:text-emerald-300/80'"
+                        >
+                          {{ r.days[wd.isoDate].sala }}
+                        </div>
+                      </div>
+                      <span
+                        v-else-if="r.days[wd.isoDate]?.status === 'libre'"
+                        class="inline-block px-2 py-0.5 rounded-md bg-slate-200/90 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[10px]"
+                      >
+                        LIBRE
+                      </span>
+                      <span
+                        v-else-if="r.days[wd.isoDate]?.status === 'no_planificado'"
+                        class="inline-block px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 font-medium text-[9px]"
+                        title="GeoVictoria: Turno = No Planificado"
+                      >
+                        Libre / No Planif.
+                      </span>
+                      <span
+                        v-else-if="r.days[wd.isoDate]?.status === 'permiso'"
+                        class="inline-block px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 font-bold text-[10px] truncate max-w-[112px]"
+                        :title="r.days[wd.isoDate].permiso"
+                      >
+                        {{ r.days[wd.isoDate].permiso }}
+                      </span>
+                      <span
+                        v-else-if="r.days[wd.isoDate]?.status === 'fuera_rango'"
+                        class="text-zinc-300 dark:text-zinc-600 text-[10px]"
+                      >
+                        —
+                      </span>
+                      <span
+                        v-else
+                        class="inline-block px-1.5 py-0.5 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 font-semibold text-[9px]"
+                      >
+                        Sin registro
+                      </span>
+                    </td>
+                  </template>
                 </tr>
               </tbody>
             </table>
@@ -495,9 +507,9 @@
 
     <!-- TAB 2: RESUMEN POR SUPERVISOR -->
     <div v-else-if="activeTab === 'supervisores'" class="inspira-card overflow-hidden">
-      <div class="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+      <div class="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800">
         <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
-          Cobertura Semanal por Supervisor ({{ currentWeekLabel }})
+          Cobertura Multi-Semana por Supervisor ({{ periodLabel }})
         </h3>
       </div>
       <div class="overflow-x-auto">
@@ -505,29 +517,35 @@
           <thead class="bg-slate-900 text-white">
             <tr>
               <th class="py-2.5 px-4 text-left">Supervisor</th>
-              <th class="py-2.5 px-3 text-center">Total Dotación</th>
-              <th class="py-2.5 px-3 text-center">Con Asignación</th>
-              <th class="py-2.5 px-3 text-center">Sin Asignación</th>
-              <th class="py-2.5 px-3 text-center">Permiso/Vac.</th>
-              <th class="py-2.5 px-3 text-center">Multi-sala</th>
-              <th class="py-2.5 px-4 text-center">% Cobertura</th>
+              <th class="py-2.5 px-3 text-left">Zona</th>
+              <th class="py-2.5 px-3 text-center">Dotación</th>
+              <th class="py-2.5 px-3 text-center">Con Turno</th>
+              <th class="py-2.5 px-3 text-center">Sin Turno</th>
+              <th class="py-2.5 px-3 text-center">🌙 Noche</th>
+              <th class="py-2.5 px-3 text-center">% Mes</th>
+              <th v-for="wk in weeks" :key="`sh-${wk.key}`" class="py-2.5 px-2.5 text-center font-mono text-[11px]">
+                {{ wk.name }}
+              </th>
             </tr>
           </thead>
           <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
             <tr
               v-for="s in supervisorSummary"
-              :key="s.supervisor"
+              :key="`${s.supervisor}-${s.zona}`"
               class="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 cursor-pointer"
               @click="filters.supervisor = s.supervisor; activeTab = 'matriz'"
             >
               <td class="py-2.5 px-4 font-bold text-zinc-900 dark:text-zinc-100">{{ s.supervisor }}</td>
+              <td class="py-2.5 px-3 text-zinc-500">{{ s.zona }}</td>
               <td class="py-2.5 px-3 text-center font-mono">{{ s.totalDotacion }}</td>
               <td class="py-2.5 px-3 text-center font-mono text-emerald-600 dark:text-emerald-400 font-bold">{{ s.conAsignacion }}</td>
               <td class="py-2.5 px-3 text-center font-mono text-rose-600 dark:text-rose-400 font-bold">{{ s.sinAsignacion }}</td>
-              <td class="py-2.5 px-3 text-center font-mono text-sky-600 dark:text-sky-400">{{ s.conPermiso }}</td>
-              <td class="py-2.5 px-3 text-center font-mono text-purple-600 dark:text-purple-400">{{ s.multiSala }}</td>
-              <td class="py-2.5 px-4 text-center font-mono font-extrabold" :class="s.coberturaPct >= 0.85 ? 'text-emerald-600 dark:text-emerald-400' : s.coberturaPct >= 0.7 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'">
+              <td class="py-2.5 px-3 text-center font-mono text-violet-600 dark:text-violet-400 font-bold">{{ s.turnoNoche }}</td>
+              <td class="py-2.5 px-3 text-center font-mono font-extrabold" :class="s.coberturaPct >= 0.85 ? 'text-emerald-600 dark:text-emerald-400' : s.coberturaPct >= 0.7 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'">
                 {{ (s.coberturaPct * 100).toFixed(1) }}%
+              </td>
+              <td v-for="wk in weeks" :key="`sc-${s.supervisor}-${wk.key}`" class="py-2.5 px-2.5 text-center font-mono text-[11px]">
+                {{ s.totalDotacion > 0 ? `${(((s.byWeekAssigned?.[wk.key] || 0) / s.totalDotacion) * 100).toFixed(0)}%` : '—' }}
               </td>
             </tr>
           </tbody>
@@ -541,7 +559,7 @@
         Cargando historial desde Supabase...
       </div>
       <div v-else-if="historyList.length === 0" class="inspira-card p-10 text-center text-xs text-zinc-500">
-        Aún no hay semanas guardadas en Supabase. Procesa Dotación Vigente + GeoVictoria y pulsa <strong>Guardar en Supabase</strong>.
+        Aún no hay períodos guardados en Supabase. Procesa Dotación Vigente + GeoVictoria y pulsa <strong>Guardar en Supabase</strong>.
       </div>
       <div v-else class="space-y-2.5">
         <div
@@ -567,13 +585,13 @@
               @click="loadHistoryWeek(h.weekStart)"
               class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold cursor-pointer"
             >
-              Abrir Semana
+              Abrir Período
             </button>
             <button
               type="button"
               @click="deleteHistoryWeek(h.weekStart)"
               class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer"
-              title="Eliminar semana"
+              title="Eliminar período"
             >
               <Trash2 class="w-4 h-4" />
             </button>
@@ -582,18 +600,18 @@
       </div>
     </div>
 
-    <!-- Modal Drill-Down Trabajador -->
+    <!-- Modal Drill-Down Trabajador (Todas las Semanas) -->
     <div
       v-if="selectedWorker"
       class="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 backdrop-blur-sm p-4"
       @click.self="selectedWorker = null"
     >
-      <div class="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden">
+      <div class="w-full max-w-3xl max-h-[88vh] flex flex-col bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden">
         <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
           <div>
             <h3 class="text-sm font-extrabold">{{ selectedWorker.nombre }}</h3>
             <p class="text-[11px] text-slate-300 font-mono">
-              {{ selectedWorker.rutDisplay || selectedWorker.rut }} · {{ selectedWorker.cargo }}
+              {{ selectedWorker.rutDisplay || selectedWorker.rut }} · {{ selectedWorker.cargo }} · {{ selectedWorker.diasAsignados }} días planificados
             </p>
           </div>
           <button type="button" @click="selectedWorker = null" class="p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer">
@@ -601,7 +619,7 @@
           </button>
         </div>
 
-        <div class="p-5 space-y-4 text-xs">
+        <div class="p-5 overflow-y-auto space-y-4 text-xs">
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             <div class="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
               <div class="text-[10px] text-zinc-400 uppercase">Supervisor</div>
@@ -615,53 +633,43 @@
               <div class="text-[10px] text-zinc-400 uppercase">Sindicalizado</div>
               <div class="font-bold mt-0.5">{{ selectedWorker.sindicalizado ? `Sí (${selectedWorker.sindicatoNombre})` : 'No' }}</div>
             </div>
-            <div class="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-              <div class="text-[10px] text-zinc-400 uppercase">Sucursal / Zona</div>
-              <div class="font-semibold mt-0.5">{{ selectedWorker.sucursal || '—' }} · {{ selectedWorker.zona || '—' }}</div>
-            </div>
-            <div class="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 sm:col-span-2">
-              <div class="text-[10px] text-zinc-400 uppercase">Jornada Contractual</div>
-              <div class="font-semibold mt-0.5">{{ selectedWorker.jornada || '—' }}</div>
-            </div>
           </div>
 
-          <div class="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
-            <table class="w-full text-xs">
-              <thead class="bg-zinc-100 dark:bg-zinc-800">
-                <tr>
-                  <th class="py-2 px-3 text-left">Día</th>
-                  <th class="py-2 px-3 text-left">Horario / Estado</th>
-                  <th class="py-2 px-3 text-left">Sala / Local</th>
-                  <th class="py-2 px-3 text-left">Permiso</th>
-                </tr>
-              </thead>
+          <div v-for="wk in weeks" :key="`mw-${wk.key}`" class="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+            <div class="px-3 py-1.5 bg-zinc-100 dark:bg-zinc-800 font-bold flex items-center justify-between">
+              <span>{{ wk.label }}</span>
+              <span class="font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
+                {{ selectedWorker.byWeek?.[wk.key]?.diasAsignados ?? 0 }} días plan.
+              </span>
+            </div>
+            <table class="w-full text-[11px]">
               <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
-                <tr v-for="wd in weekDates" :key="wd.isoDate">
-                  <td class="py-2 px-3 font-mono font-bold">{{ wd.label }}</td>
-                  <td class="py-2 px-3 font-mono">
-                    <span v-if="selectedWorker.days[wd.isoDate]?.status === 'asignado'" class="text-emerald-600 dark:text-emerald-400 font-bold">
-                      {{ selectedWorker.days[wd.isoDate].horarioRaw }}
+                <tr v-for="wd in wk.days" :key="`md-${wd.isoDate}`">
+                  <td class="py-1.5 px-3 font-mono font-bold w-24">{{ wd.label }}</td>
+                  <td class="py-1.5 px-3 font-mono w-44">
+                    <span v-if="selectedWorker.days[wd.isoDate]?.status === 'asignado'" :class="isDayNight(selectedWorker.days[wd.isoDate]) ? 'text-violet-600 dark:text-violet-400 font-bold' : 'text-emerald-600 dark:text-emerald-400 font-bold'">
+                      <span v-if="isDayNight(selectedWorker.days[wd.isoDate])">🌙 </span>{{ selectedWorker.days[wd.isoDate].horarioClean }}
                     </span>
-                    <span v-else-if="selectedWorker.days[wd.isoDate]?.status === 'libre'" class="text-zinc-500 font-bold">LIBRE</span>
-                    <span v-else-if="selectedWorker.days[wd.isoDate]?.status === 'no_planificado'" class="text-slate-500 font-medium">Libre / No Planif.</span>
-                    <span v-else-if="selectedWorker.days[wd.isoDate]?.status === 'permiso'" class="text-sky-600 dark:text-sky-400 font-bold">PERMISO</span>
-                    <span v-else class="text-rose-500 font-semibold">Sin asignar</span>
+                    <span v-else-if="selectedWorker.days[wd.isoDate]?.status === 'libre'" class="text-slate-500 font-bold">LIBRE</span>
+                    <span v-else-if="selectedWorker.days[wd.isoDate]?.status === 'no_planificado'" class="text-slate-400">Libre / No Planif.</span>
+                    <span v-else-if="selectedWorker.days[wd.isoDate]?.status === 'permiso'" class="text-sky-600 dark:text-sky-400 font-bold">{{ selectedWorker.days[wd.isoDate].permiso }}</span>
+                    <span v-else-if="selectedWorker.days[wd.isoDate]?.status === 'fuera_rango'" class="text-zinc-400">—</span>
+                    <span v-else class="text-rose-500 font-semibold">Sin registro</span>
                   </td>
-                  <td class="py-2 px-3">{{ selectedWorker.days[wd.isoDate]?.sala || '—' }}</td>
-                  <td class="py-2 px-3 text-zinc-500">{{ selectedWorker.days[wd.isoDate]?.permiso || '—' }}</td>
+                  <td class="py-1.5 px-3">{{ selectedWorker.days[wd.isoDate]?.sala || '—' }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <div class="flex justify-end gap-2">
+          <div class="flex justify-end">
             <button
               type="button"
               @click="copyWorkerSummary(selectedWorker)"
               class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
             >
               <Copy class="w-3.5 h-3.5" />
-              <span>{{ copiedWorker ? '¡Copiado!' : 'Copiar resumen' }}</span>
+              <span>{{ copiedWorker ? '¡Copiado!' : 'Copiar resumen completo' }}</span>
             </button>
           </div>
         </div>
@@ -686,14 +694,14 @@ import {
 import ReportHeader from '~/components/ui/ReportHeader.vue'
 import {
   parseAsignacionFile,
-  buildAsignacionMatrix,
+  buildAsignacionFullMatrix,
   exportAsignacionSalasExcel,
   isNightShift,
   normalizeSearchText,
   type DotacionParsedData,
   type GeoParsedData,
+  type GeoWeekBlock,
   type GeoDayTurn,
-  type AsignacionWeekDay,
   type AsignacionRow,
   type AsignacionSummary,
   type SupervisorSummaryRow
@@ -706,15 +714,15 @@ const dragOverBox = ref<'dot' | 'geo' | null>(null)
 
 const dotacionData = shallowRef<DotacionParsedData | null>(null)
 const geoData = shallowRef<GeoParsedData | null>(null)
-const selectedWeekStart = ref('')
 
-const weekDates = shallowRef<AsignacionWeekDay[]>([])
+const weeks = shallowRef<GeoWeekBlock[]>([])
+const periodLabel = ref('')
+const selectedWeekKey = ref<'all' | string>('all')
 const rows = shallowRef<AsignacionRow[]>([])
 const supervisorSummary = shallowRef<SupervisorSummaryRow[]>([])
 const summary = reactive<AsignacionSummary>({
   totalDotacion: 0,
   conAsignacion: 0,
-  enPeriodoSinTurno: 0,
   sinAsignacion: 0,
   conPermiso: 0,
   multiSala: 0,
@@ -732,7 +740,6 @@ const historyList = ref<any[]>([])
 const historyLoading = ref(false)
 const selectedWorker = shallowRef<AsignacionRow | null>(null)
 const copiedWorker = ref(false)
-const loadedWeekLabel = ref('')
 
 const filters = reactive({
   search: '',
@@ -744,39 +751,57 @@ const filters = reactive({
   jornada: 'all' as 'all' | 'noche' | 'dia'
 })
 
+const page = ref(1)
+const pageSize = 100
+
+const activeWeeks = computed(() => {
+  if (selectedWeekKey.value === 'all') return weeks.value
+  return weeks.value.filter((w) => w.key === selectedWeekKey.value)
+})
+
+const weekHeaderBgClass = (idx: number) => {
+  const palette = ['bg-blue-700', 'bg-teal-700', 'bg-violet-700', 'bg-amber-700', 'bg-rose-700', 'bg-sky-700']
+  return palette[idx % palette.length]
+}
+
+const weekTabActiveClass = (idx: number) => {
+  const palette = [
+    'bg-blue-700 text-white border-blue-700 shadow-sm',
+    'bg-teal-700 text-white border-teal-700 shadow-sm',
+    'bg-violet-700 text-white border-violet-700 shadow-sm',
+    'bg-amber-700 text-white border-amber-700 shadow-sm',
+    'bg-rose-700 text-white border-rose-700 shadow-sm'
+  ]
+  return palette[idx % palette.length]
+}
+
 const isDayNight = (turn: GeoDayTurn | undefined): boolean => {
   if (!turn || turn.status !== 'asignado') return false
   return isNightShift(turn.horarioRaw || turn.horarioClean)
 }
 
 const isRowNight = (r: AsignacionRow): boolean => {
-  return weekDates.value.some((wd) => isDayNight(r.days[wd.isoDate]))
+  return activeWeeks.value.some((wk) => wk.days.some((wd) => isDayNight(r.days[wd.isoDate])))
+}
+
+const getDisplayedDaysCount = (r: AsignacionRow): number => {
+  if (selectedWeekKey.value === 'all') return r.diasAsignados
+  return r.byWeek?.[selectedWeekKey.value]?.diasAsignados ?? 0
 }
 
 const nightShiftCount = computed(() => rows.value.filter((r) => isRowNight(r)).length)
 
-const page = ref(1)
-const pageSize = 100
-
-const availableWeeks = computed(() => geoData.value?.availableWeeks || [])
-const currentWeekLabel = computed(() => {
-  const found = availableWeeks.value.find((w) => w.weekStart === selectedWeekStart.value)
-  return found?.label || loadedWeekLabel.value || selectedWeekStart.value
-})
-
 const runCross = () => {
-  if (!dotacionData.value || !geoData.value || !selectedWeekStart.value) return
-  const res = buildAsignacionMatrix(dotacionData.value.workers, geoData.value, selectedWeekStart.value)
-  weekDates.value = res.weekDates
+  if (!dotacionData.value || !geoData.value) return
+  const res = buildAsignacionFullMatrix(dotacionData.value.workers, geoData.value)
+  weeks.value = res.weeks
+  periodLabel.value = res.periodLabel
   rows.value = res.rows
   supervisorSummary.value = res.supervisorSummary
   Object.assign(summary, res.summary)
+  selectedWeekKey.value = 'all'
   page.value = 1
 }
-
-watch(selectedWeekStart, () => {
-  if (dotacionData.value && geoData.value) runCross()
-})
 
 const processFiles = async (files: FileList | File[]) => {
   isParsing.value = true
@@ -791,19 +816,13 @@ const processFiles = async (files: FileList | File[]) => {
         statusMsg.value = `Dotación Vigente cargada: ${parsed.data.workers.length} trabajadores.`
       } else {
         geoData.value = parsed.data
-        const bestWeek = parsed.data.defaultWeekStart || parsed.data.availableWeeks[0]?.weekStart || ''
-        if (bestWeek) {
-          selectedWeekStart.value = bestWeek
-        }
-        statusMsg.value = `GeoVictoria cargado: ${parsed.data.totalRows.toLocaleString('es-CL')} registros (${parsed.data.availableWeeks.length} semanas detectadas).`
+        periodLabel.value = `${parsed.data.minDate} al ${parsed.data.maxDate}`
+        statusMsg.value = `GeoVictoria cargado: ${parsed.data.totalRows.toLocaleString('es-CL')} registros en ${parsed.data.weeks.length} semanas.`
       }
     }
     if (dotacionData.value && geoData.value) {
-      if (!selectedWeekStart.value && geoData.value.availableWeeks.length > 0) {
-        selectedWeekStart.value = geoData.value.availableWeeks[0].weekStart
-      }
       runCross()
-      statusMsg.value = `Cruce completado: ${summary.totalDotacion} trabajadores (${(summary.coberturaPct * 100).toFixed(1)}% cobertura).`
+      statusMsg.value = `Cruce completo (${periodLabel.value}): ${summary.totalDotacion} trabajadores, ${weeks.value.length} semanas (${(summary.coberturaPct * 100).toFixed(1)}% cobertura).`
     }
   } catch (err: any) {
     statusError.value = true
@@ -869,15 +888,9 @@ const paginatedRows = computed(() => {
 const handleExportExcel = async () => {
   isExporting.value = true
   try {
-    await exportAsignacionSalasExcel(
-      currentWeekLabel.value,
-      weekDates.value,
-      filteredRows.value,
-      supervisorSummary.value,
-      geoData.value
-    )
+    await exportAsignacionSalasExcel(periodLabel.value, weeks.value, filteredRows.value, supervisorSummary.value)
     statusError.value = false
-    statusMsg.value = 'Excel exportado correctamente (4 hojas: Matriz, Supervisores, Nocturnos y Auditoría).'
+    statusMsg.value = `Excel exportado: Consolidado Mes + ${weeks.value.length} hojas semanales + Resumen Supervisores + Turnos Nocturnos + Sábana Auditoría.`
   } catch (err: any) {
     statusError.value = true
     statusMsg.value = err?.message || 'Error exportando Excel.'
@@ -887,27 +900,27 @@ const handleExportExcel = async () => {
 }
 
 const saveToCloud = async () => {
-  if (!selectedWeekStart.value || weekDates.value.length < 7) return
+  if (weeks.value.length === 0) return
   isSaving.value = true
   statusError.value = false
   try {
     const res: any = await $fetch('/api/asignacion-salas/reports', {
       method: 'POST',
       body: {
-        weekStart: weekDates.value[0].isoDate,
-        weekEnd: weekDates.value[6].isoDate,
-        weekLabel: currentWeekLabel.value,
+        weekStart: weeks.value[0].weekStart,
+        weekEnd: weeks.value[weeks.value.length - 1].weekEnd,
+        weekLabel: `Período ${periodLabel.value} (${weeks.value.length} sem.)`,
         dotacionFileName: dotacionData.value?.fileName || '',
         geoFileName: geoData.value?.fileName || '',
         summary: { ...summary },
         supervisorSummary: supervisorSummary.value,
-        weekDates: weekDates.value,
+        weekDates: weeks.value,
         rows: rows.value
       }
     })
     statusMsg.value = res?.syncedSupabase
-      ? `Semana ${currentWeekLabel.value} guardada en Supabase.`
-      : `Semana ${currentWeekLabel.value} guardada localmente.`
+      ? `Período ${periodLabel.value} guardado en Supabase.`
+      : `Período ${periodLabel.value} guardado localmente.`
     await fetchHistory()
   } catch (err: any) {
     statusError.value = true
@@ -935,45 +948,52 @@ const loadHistoryWeek = async (weekStart: string) => {
     const res: any = await $fetch(`/api/asignacion-salas/reports?week=${encodeURIComponent(weekStart)}`)
     const rep = res?.report
     if (!rep) return
-    selectedWeekStart.value = rep.weekStart
-    loadedWeekLabel.value = rep.weekLabel || rep.weekStart
-    weekDates.value = rep.weekDates || []
+    if (Array.isArray(rep.weekDates) && rep.weekDates[0]?.days) {
+      weeks.value = rep.weekDates
+    }
+    periodLabel.value = rep.weekLabel || rep.weekStart
     rows.value = rep.rows || []
     supervisorSummary.value = rep.supervisorSummary || []
     if (rep.summary) Object.assign(summary, rep.summary)
+    selectedWeekKey.value = 'all'
     activeTab.value = 'matriz'
     statusError.value = false
-    statusMsg.value = `Semana histórica cargada: ${loadedWeekLabel.value}.`
+    statusMsg.value = `Período histórico cargado: ${periodLabel.value}.`
   } catch (err: any) {
     statusError.value = true
-    statusMsg.value = err?.data?.statusMessage || 'Error cargando semana histórica.'
+    statusMsg.value = err?.data?.statusMessage || 'Error cargando período histórico.'
   }
 }
 
 const deleteHistoryWeek = async (weekStart: string) => {
-  if (!confirm(`¿Eliminar la semana ${weekStart} de Supabase?`)) return
+  if (!confirm(`¿Eliminar el período ${weekStart} de Supabase?`)) return
   try {
     await $fetch(`/api/asignacion-salas/reports?week=${encodeURIComponent(weekStart)}`, { method: 'DELETE' })
     await fetchHistory()
     statusError.value = false
-    statusMsg.value = `Semana ${weekStart} eliminada.`
+    statusMsg.value = `Período ${weekStart} eliminado.`
   } catch (err: any) {
     statusError.value = true
-    statusMsg.value = err?.data?.statusMessage || 'Error eliminando semana.'
+    statusMsg.value = err?.data?.statusMessage || 'Error eliminando período.'
   }
 }
 
 const copyWorkerSummary = async (w: AsignacionRow) => {
   const lines = [
-    `${w.nombre} (${w.rutDisplay || w.rut}) | ${w.cargo} | Supervisor: ${w.supervisor}`,
-    ...weekDates.value.map((d) => {
-      const t = w.days[d.isoDate]
-      if (!t || t.status === 'sin_asignar') return `${d.label}: Sin asignar`
-      if (t.status === 'libre') return `${d.label}: LIBRE`
-      if (t.status === 'permiso') return `${d.label}: PERMISO (${t.permiso})`
-      return `${d.label}: ${t.horarioClean} — ${t.sala}`
-    })
+    `${w.nombre} (${w.rutDisplay || w.rut}) | ${w.cargo} | Supervisor: ${w.supervisor} | ${w.diasAsignados} días plan.`
   ]
+  for (const wk of weeks.value) {
+    lines.push(`--- ${wk.label} ---`)
+    for (const d of wk.days) {
+      const t = w.days[d.isoDate]
+      if (!t || t.status === 'fuera_rango') continue
+      if (t.status === 'sin_registro') lines.push(`${d.label}: Sin registro`)
+      else if (t.status === 'libre') lines.push(`${d.label}: LIBRE`)
+      else if (t.status === 'no_planificado') lines.push(`${d.label}: Libre / No Planif.`)
+      else if (t.status === 'permiso') lines.push(`${d.label}: PERMISO (${t.permiso})`)
+      else lines.push(`${d.label}: ${t.horarioClean} — ${t.sala}`)
+    }
+  }
   try {
     await navigator.clipboard.writeText(lines.join('\n'))
     copiedWorker.value = true
@@ -984,11 +1004,11 @@ const copyWorkerSummary = async (w: AsignacionRow) => {
 const resetData = () => {
   dotacionData.value = null
   geoData.value = null
+  weeks.value = []
   rows.value = []
-  weekDates.value = []
   supervisorSummary.value = []
-  selectedWeekStart.value = ''
-  loadedWeekLabel.value = ''
+  periodLabel.value = ''
+  selectedWeekKey.value = 'all'
   statusMsg.value = ''
 }
 
