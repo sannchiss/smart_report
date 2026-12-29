@@ -312,13 +312,64 @@
           </div>
         </div>
 
-        <!-- Tabla Matriz Multi-Semana con Cabeceras Agrupadas -->
+        <!-- Tabla Matriz Multi-Semana con Navegación Horizontal Avanzada -->
         <div class="inspira-card overflow-hidden">
+          <!-- Barra de control superior: conteo, salto por semanas, flechas, vista compacta y paginación -->
           <div class="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span class="font-semibold text-zinc-600 dark:text-zinc-300">
-              Mostrando <strong class="font-mono">{{ paginatedRows.length }}</strong> de <strong class="font-mono">{{ filteredRows.length }}</strong> trabajadores (clic en una fila para ver detalle completo)
-            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-semibold text-zinc-600 dark:text-zinc-300">
+                Mostrando <strong class="font-mono">{{ paginatedRows.length }}</strong> de <strong class="font-mono">{{ filteredRows.length }}</strong>
+              </span>
+
+              <!-- Salto rápido por semana (solo cuando hay >1 semana visible) -->
+              <div v-if="activeWeeks.length > 1" class="flex flex-wrap items-center gap-1 pl-2 border-l border-zinc-300 dark:border-zinc-700">
+                <button
+                  type="button"
+                  @click="scrollByWeek(-1)"
+                  class="px-2 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-bold cursor-pointer"
+                  title="Desplazar 1 semana a la izquierda"
+                >
+                  ◀
+                </button>
+                <button
+                  v-for="(wk, wi) in activeWeeks"
+                  :key="`jump-${wk.key}`"
+                  type="button"
+                  @click="scrollToWeek(wi)"
+                  class="px-2 py-1 rounded-md border text-[11px] font-bold transition-all cursor-pointer"
+                  :class="visibleWeekIdx === wi
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                    : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 hover:border-emerald-500/60'"
+                  :title="`Ir a ${wk.label}`"
+                >
+                  Sem {{ wk.index }}
+                </button>
+                <button
+                  type="button"
+                  @click="scrollByWeek(1)"
+                  class="px-2 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-bold cursor-pointer"
+                  title="Desplazar 1 semana a la derecha"
+                >
+                  ▶
+                </button>
+              </div>
+
+              <!-- Toggle Modo Enfoque Calendario -->
+              <button
+                type="button"
+                @click="toggleCompactMode"
+                class="px-2.5 py-1 rounded-md border text-[11px] font-bold transition-all cursor-pointer"
+                :class="compactMode
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                  : 'bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 hover:border-indigo-500/60'"
+                title="Ocultar Supervisor/Cargo y Salas del Período para ampliar los días"
+              >
+                ↔ {{ compactMode ? 'Vista Expandida' : 'Vista Compacta' }}
+              </button>
+            </div>
+
             <div class="flex items-center gap-2 font-mono">
+              <span class="hidden xl:inline text-[10px] font-sans text-zinc-400">Shift+Rueda o arrastra</span>
               <button
                 type="button"
                 :disabled="page <= 1"
@@ -339,14 +390,33 @@
             </div>
           </div>
 
-          <div class="overflow-x-auto max-h-[65vh]">
-            <table class="w-full text-[11px] border-collapse">
+          <!-- Scrollbar horizontal superior sincronizado -->
+          <div
+            ref="topScrollRef"
+            class="overflow-x-auto overflow-y-hidden h-3 bg-zinc-100 dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800"
+            @scroll="syncFromTopScroll"
+          >
+            <div :style="{ width: `${tableScrollWidth}px`, height: '1px' }" />
+          </div>
+
+          <div
+            ref="tableScrollRef"
+            class="overflow-auto max-h-[68vh] select-none"
+            :class="isDragging ? 'cursor-grabbing' : 'cursor-grab'"
+            @scroll="syncFromTableScroll"
+            @wheel="onTableWheel"
+            @mousedown="onDragStart"
+            @mousemove="onDragMove"
+            @mouseup="onDragEnd"
+            @mouseleave="onDragEnd"
+          >
+            <table ref="tableElRef" class="w-full text-[11px] border-collapse">
               <thead class="sticky top-0 z-30 text-white">
                 <!-- Fila 1: Encabezados agrupados por Semana -->
                 <tr>
                   <th
-                    colspan="4"
-                    class="py-1.5 px-3 text-left sticky left-0 z-40 bg-slate-950 border-r-2 border-slate-600 text-[10px] uppercase tracking-wider"
+                    :colspan="compactMode ? 2 : 4"
+                    class="py-1.5 px-3 text-left sticky left-0 z-40 bg-slate-950 border-r-2 border-slate-600 shadow-[4px_0_12px_-4px_rgba(0,0,0,0.45)] text-[10px] uppercase tracking-wider"
                   >
                     Resumen Trabajador — {{ selectedWeekKey === 'all' ? periodLabel : activeWeeks[0]?.label }}
                   </th>
@@ -362,23 +432,32 @@
                 </tr>
                 <!-- Fila 2: Columnas fijas + días Lun..Dom -->
                 <tr class="bg-slate-900">
-                  <th class="py-2 px-3 text-left sticky left-0 z-40 bg-slate-900 min-w-[210px] border-r border-slate-700">
+                  <th class="py-2 px-3 text-left sticky left-0 z-40 bg-slate-900 min-w-[210px] w-[210px] border-r border-slate-700">
                     Trabajador / RUT
                   </th>
-                  <th class="py-2 px-3 text-left sticky left-[210px] z-40 bg-slate-900 min-w-[180px] border-r border-slate-700">
+                  <th
+                    v-if="!compactMode"
+                    class="py-2 px-3 text-left sticky left-[210px] z-40 bg-slate-900 min-w-[180px] w-[180px] border-r border-slate-700"
+                  >
                     Supervisor / Cargo
                   </th>
-                  <th class="py-2 px-2.5 text-left sticky left-[390px] z-40 bg-slate-900 min-w-[185px] border-r border-slate-700">
+                  <th
+                    v-if="!compactMode"
+                    class="py-2 px-2.5 text-left sticky left-[390px] z-40 bg-slate-900 min-w-[185px] w-[185px] border-r border-slate-700"
+                  >
                     Salas del Período
                   </th>
-                  <th class="py-2 px-2 text-center sticky left-[575px] z-40 bg-slate-900 min-w-[78px] border-r-2 border-slate-600">
+                  <th
+                    class="py-2 px-2 text-center sticky z-40 bg-slate-900 min-w-[78px] w-[78px] border-r-2 border-slate-600 shadow-[4px_0_12px_-4px_rgba(0,0,0,0.45)]"
+                    :class="compactMode ? 'left-[210px]' : 'left-[575px]'"
+                  >
                     Días Plan.
                   </th>
                   <template v-for="(wk, wi) in activeWeeks" :key="`sub-${wk.key}`">
                     <th
                       v-for="(wd, di) in wk.days"
                       :key="`${wk.key}-${wd.isoDate}`"
-                      class="py-2 px-1.5 text-center min-w-[125px] font-mono text-[10px]"
+                      class="py-2 px-1.5 text-center min-w-[125px] w-[125px] font-mono text-[10px]"
                       :class="[
                         di === 6 ? 'border-r-2 border-slate-500' : 'border-r border-slate-700',
                         !wd.inFileRange ? 'opacity-50' : ''
@@ -393,10 +472,10 @@
                 <tr
                   v-for="r in paginatedRows"
                   :key="r.rut"
-                  @click="selectedWorker = r"
+                  @click="onRowClick(r)"
                   class="hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 cursor-pointer transition-colors"
                 >
-                  <td class="py-2 px-3 sticky left-0 z-10 bg-inherit border-r border-zinc-200 dark:border-zinc-800 min-w-[210px]">
+                  <td class="py-2 px-3 sticky left-0 z-20 bg-inherit border-r border-zinc-200 dark:border-zinc-800 min-w-[210px] w-[210px]">
                     <div class="font-bold text-zinc-900 dark:text-zinc-100 leading-tight truncate max-w-[195px]" :title="r.nombre">
                       {{ r.nombre }}
                     </div>
@@ -418,7 +497,10 @@
                       </span>
                     </div>
                   </td>
-                  <td class="py-2 px-3 sticky left-[210px] z-10 bg-inherit border-r border-zinc-200 dark:border-zinc-800 min-w-[180px]">
+                  <td
+                    v-if="!compactMode"
+                    class="py-2 px-3 sticky left-[210px] z-20 bg-inherit border-r border-zinc-200 dark:border-zinc-800 min-w-[180px] w-[180px]"
+                  >
                     <div class="font-semibold text-zinc-800 dark:text-zinc-200 truncate max-w-[165px]" :title="r.supervisor">
                       {{ r.supervisor }}
                     </div>
@@ -426,15 +508,21 @@
                       {{ r.cargo }}
                     </div>
                   </td>
-                  <td class="py-2 px-2.5 sticky left-[390px] z-10 bg-inherit border-r border-zinc-200 dark:border-zinc-800 min-w-[185px]">
+                  <td
+                    v-if="!compactMode"
+                    class="py-2 px-2.5 sticky left-[390px] z-20 bg-inherit border-r border-zinc-200 dark:border-zinc-800 min-w-[185px] w-[185px]"
+                  >
                     <div v-if="r.salasUnicas.length > 0" class="text-[10px] text-zinc-700 dark:text-zinc-300 line-clamp-2" :title="r.salasUnicas.join(' | ')">
                       {{ r.salasUnicas[0] }}<span v-if="r.salasUnicas.length > 1" class="text-purple-600 dark:text-purple-400 font-bold"> +{{ r.salasUnicas.length - 1 }}</span>
                     </div>
                     <span v-else class="text-[10px] text-zinc-400">—</span>
                   </td>
                   <td
-                    class="py-2 px-2 text-center sticky left-[575px] z-10 bg-inherit border-r-2 border-zinc-300 dark:border-zinc-700 font-mono font-extrabold text-xs"
-                    :class="getDisplayedDaysCount(r) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400'"
+                    class="py-2 px-2 text-center sticky z-20 bg-inherit border-r-2 border-zinc-300 dark:border-slate-700 shadow-[4px_0_12px_-4px_rgba(0,0,0,0.28)] font-mono font-extrabold text-xs min-w-[78px] w-[78px]"
+                    :class="[
+                      compactMode ? 'left-[210px]' : 'left-[575px]',
+                      getDisplayedDaysCount(r) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400'
+                    ]"
                   >
                     {{ getDisplayedDaysCount(r) }}
                   </td>
@@ -679,7 +767,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, reactive, computed, watch, onMounted } from 'vue'
+import { ref, shallowRef, reactive, computed, watch, onMounted, nextTick } from 'vue'
 import {
   CalendarCheck,
   Copy,
@@ -754,9 +842,110 @@ const filters = reactive({
 const page = ref(1)
 const pageSize = 100
 
+// Navegación horizontal avanzada + Modo Enfoque Calendario
+const WEEK_SCROLL_WIDTH = 7 * 125 // 7 columnas min-w-[125px]
+const topScrollRef = ref<HTMLElement | null>(null)
+const tableScrollRef = ref<HTMLElement | null>(null)
+const tableElRef = ref<HTMLTableElement | null>(null)
+const tableScrollWidth = ref(1800)
+const visibleWeekIdx = ref(0)
+const compactMode = ref(false)
+const isDragging = ref(false)
+let syncLock = false
+let dragStartX = 0
+let dragStartScrollLeft = 0
+let didDragMove = false
+
+const updateScrollWidth = async () => {
+  await nextTick()
+  if (tableElRef.value) {
+    tableScrollWidth.value = tableElRef.value.scrollWidth
+  }
+}
+
+const syncFromTopScroll = () => {
+  if (syncLock || !topScrollRef.value || !tableScrollRef.value) return
+  syncLock = true
+  tableScrollRef.value.scrollLeft = topScrollRef.value.scrollLeft
+  visibleWeekIdx.value = Math.min(
+    Math.max(0, activeWeeks.value.length - 1),
+    Math.floor((topScrollRef.value.scrollLeft + WEEK_SCROLL_WIDTH * 0.35) / WEEK_SCROLL_WIDTH)
+  )
+  syncLock = false
+}
+
+const syncFromTableScroll = () => {
+  if (syncLock || !tableScrollRef.value) return
+  syncLock = true
+  if (topScrollRef.value) {
+    topScrollRef.value.scrollLeft = tableScrollRef.value.scrollLeft
+  }
+  visibleWeekIdx.value = Math.min(
+    Math.max(0, activeWeeks.value.length - 1),
+    Math.floor((tableScrollRef.value.scrollLeft + WEEK_SCROLL_WIDTH * 0.35) / WEEK_SCROLL_WIDTH)
+  )
+  syncLock = false
+}
+
+const scrollToWeek = (idx: number) => {
+  if (!tableScrollRef.value) return
+  visibleWeekIdx.value = idx
+  tableScrollRef.value.scrollTo({ left: idx * WEEK_SCROLL_WIDTH, behavior: 'smooth' })
+}
+
+const scrollByWeek = (dir: -1 | 1) => {
+  if (!tableScrollRef.value) return
+  const target = Math.max(0, tableScrollRef.value.scrollLeft + dir * WEEK_SCROLL_WIDTH)
+  tableScrollRef.value.scrollTo({ left: target, behavior: 'smooth' })
+}
+
+const toggleCompactMode = async () => {
+  compactMode.value = !compactMode.value
+  await updateScrollWidth()
+}
+
+const onTableWheel = (e: WheelEvent) => {
+  if (!tableScrollRef.value) return
+  if (e.shiftKey && Math.abs(e.deltaY) > 0) {
+    e.preventDefault()
+    tableScrollRef.value.scrollLeft += e.deltaY
+  }
+}
+
+const onDragStart = (e: MouseEvent) => {
+  if (!tableScrollRef.value || e.button !== 0) return
+  isDragging.value = true
+  didDragMove = false
+  dragStartX = e.clientX
+  dragStartScrollLeft = tableScrollRef.value.scrollLeft
+}
+
+const onDragMove = (e: MouseEvent) => {
+  if (!isDragging.value || !tableScrollRef.value) return
+  const dx = e.clientX - dragStartX
+  if (Math.abs(dx) > 6) didDragMove = true
+  tableScrollRef.value.scrollLeft = dragStartScrollLeft - dx
+}
+
+const onDragEnd = () => {
+  isDragging.value = false
+}
+
+const onRowClick = (r: AsignacionRow) => {
+  if (didDragMove) {
+    didDragMove = false
+    return
+  }
+  selectedWorker.value = r
+}
+
 const activeWeeks = computed(() => {
   if (selectedWeekKey.value === 'all') return weeks.value
   return weeks.value.filter((w) => w.key === selectedWeekKey.value)
+})
+
+watch([activeWeeks, page, () => rows.value.length], () => {
+  updateScrollWidth()
 })
 
 const weekHeaderBgClass = (idx: number) => {
